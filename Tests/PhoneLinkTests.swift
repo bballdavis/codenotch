@@ -494,6 +494,32 @@ final class PhoneLinkTests: XCTestCase {
     }
 
     @MainActor
+    func testSnapshotTransportsDesktopTokenHistoryAndRoutesSessionsToTheirProvider() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let today = CodexTokenUsage.dayKey(for: now, calendar: .current)
+        let provider = ProviderSnapshot(id: "claude-work", displayName: "Claude (Work)", glyph: .claude,
+                                        fidelity: .official, status: .ok,
+                                        windows: [.init(id: "session", group: "Limits", label: "Current session",
+                                                        usedFraction: 0.06, detail: "Weekly reserve")],
+                                        tokenUsage: .init(summary: .init(lifetimeTokens: 1_000),
+                                                          dailyUsageBuckets: [.init(startDate: today, tokens: 120)]))
+        let session = AgentSession(id: "session-id", name: "Working", detail: "App", state: .busy,
+                                   waitingFor: nil, since: now)
+        let source = PhoneLinkSnapshotBuilder.build(
+            snapshots: [provider], sessions: [provider.id: [session]], disconnected: [],
+            order: [], serverName: "Mac", serverVersion: "1", now: now
+        )
+        let snapshot = try JSONDecoder().decode(PhoneLinkSnapshot.self, from: JSONEncoder().encode(source))
+        let decoded = try XCTUnwrap(snapshot.providers.first)
+        XCTAssertEqual(decoded.tokenHistory?.days.count, 30)
+        XCTAssertEqual(decoded.tokenHistory?.days.last, .init(date: today, tokens: 120))
+        XCTAssertEqual(decoded.tokenHistory?.today, 120)
+        XCTAssertEqual(decoded.tokenHistory?.lifetime, 1_000)
+        XCTAssertEqual(decoded.windows.first?.group, "Limits")
+        XCTAssertEqual(decoded.windows.first?.detail, "Weekly reserve")
+        XCTAssertEqual(snapshot.sessions.first?.providerID, provider.id)
+    }
+
     func testSnapshotNilEncoding() throws {
         let snapshot = PhoneLinkSnapshot(
             server: PhoneLinkSnapshot.ServerInfo(name: "Test", version: "1.0", generatedAt: "now", demo: false),
@@ -519,6 +545,28 @@ final class PhoneLinkTests: XCTestCase {
         for key in ["headlineId", "block", "account", "usedFraction", "remaining", "resetsAt", "waitingFor", "since"] {
             XCTAssertTrue(json.contains("\"\(key)\":null"))
         }
+    }
+
+    func testRelayAddressMustBePrivateIPv4WithExplicitPort() {
+        XCTAssertEqual(PhoneLinkRelay(" http://192.168.1.4:8789/ ")?.address, "192.168.1.4:8789")
+        for address in ["8.8.8.8:8789", "192.168.1.999:8789", "192.168.1.04:8789",
+                        "192.168.1.4", "192.168.1.4:0", "192.168.1.4:8789/test",
+                        "user@192.168.1.4:8789", "192.168.1.4:8789?dest=other"] {
+            XCTAssertNil(PhoneLinkRelay(address), address)
+        }
+    }
+
+    func testLinkProbeRequiresBothRelayMarkerAndPhoneLinkV3() throws {
+        let url = try XCTUnwrap(URL(string: "http://192.168.1.4:8789/health"))
+        let relay = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200,
+                                                httpVersion: nil, headerFields: ["X-CodeNotch-Relay": "1"]))
+        let direct = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200,
+                                                 httpVersion: nil, headerFields: nil))
+        let healthy = Data(#"{"ok":true,"app":"codenotch","api":3}"#.utf8)
+        XCTAssertTrue(PhoneLinkRelay.isRelayHealth(healthy, response: relay))
+        XCTAssertFalse(PhoneLinkRelay.isRelayHealth(healthy, response: direct))
+        XCTAssertFalse(PhoneLinkRelay.isRelayHealth(Data(#"{"ok":true,"app":"codenotch","api":2}"#.utf8),
+                                                    response: relay))
     }
 
     private struct ServerContext {

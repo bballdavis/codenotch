@@ -1,0 +1,73 @@
+name: Companion upstream sync
+
+on:
+  schedule:
+    - cron: '23 14 * * 1'
+  workflow_dispatch:
+    inputs:
+      open_pr:
+        description: 'Prepare a candidate and open a sync PR'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: companion-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check upstream
+        run: |
+          set -o pipefail
+          git remote add upstream https://github.com/vinzdg/codenotch.git
+          Scripts/sync-upstream.sh check | tee -a "$GITHUB_STEP_SUMMARY"
+
+  prepare:
+    if: inputs.open_pr || (github.event_name == 'schedule' && vars.COMPANION_AUTO_SYNC == 'true')
+    needs: report
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Open or reuse sync PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git remote add upstream https://github.com/vinzdg/codenotch.git
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          candidate="$RUNNER_TEMP/companion-sync"
+          Scripts/sync-upstream.sh prepare "$candidate"
+          test -d "$candidate" || exit 0
+          branch=$(git -C "$candidate" branch --show-current)
+          existing=$(gh pr list --state open --head "$branch" --base main --json url --jq '.[0].url // empty')
+          if [[ -n "$existing" ]]; then
+            printf 'Existing PR %s\n' "$existing" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          remote_branch=$(git -C "$candidate" ls-remote --heads origin "refs/heads/$branch")
+          if [[ -z "$remote_branch" ]]; then
+            git -C "$candidate" push origin "$branch"
+          fi
+          cat > "$RUNNER_TEMP/companion-sync-pr.md" <<'BODY'
+          Merge the latest upstream Codenotch changes into the companion fork.
+
+          Review the desktop compatibility changes and run the companion checks.
+          Use a merge commit to retain the upstream ancestry.
+          BODY
+          gh pr create --base main --head "$branch" --title 'Sync upstream Codenotch' --body-file "$RUNNER_TEMP/companion-sync-pr.md" >> "$GITHUB_STEP_SUMMARY"

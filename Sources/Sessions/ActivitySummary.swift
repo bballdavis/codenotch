@@ -40,6 +40,7 @@ struct ActivitySummary: Equatable {
     }
 
     /// One short word, for the tooltip.
+    #if os(macOS)
     var label: String {
         switch state {
         case .working: return L10n.t("working")
@@ -48,6 +49,7 @@ struct ActivitySummary: Equatable {
         case .idle:    return L10n.t("idle")
         }
     }
+    #endif
 
     /// The ring draws working either as the neutral arc, which uses this colour
     /// (the default), or as the brand-coloured `BusyWave` when the user chose

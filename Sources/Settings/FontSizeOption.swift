@@ -47,14 +47,3 @@ enum FontSizeOption: String, CaseIterable, Identifiable {
         }
     }
 }
-
-private struct TypographyScaleKey: EnvironmentKey {
-    static let defaultValue: CGFloat = 1.0
-}
-
-extension EnvironmentValues {
-    var typographyScale: CGFloat {
-        get { self[TypographyScaleKey.self] }
-        set { self[TypographyScaleKey.self] = newValue }
-    }
-}

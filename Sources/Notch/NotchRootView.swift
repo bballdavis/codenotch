@@ -554,7 +554,7 @@ struct NotchRootView: View {
     /// How far the shape overhangs the bezel so no wallpaper hairline shows.
     /// Not private: `SideNotchShape` keeps that band straight, so a flare
     /// begins at the first row on screen rather than behind the bezel.
-    static let bezelBleed: CGFloat = 2
+    static let bezelBleed = NotchLayout.bezelBleed
 
     /// The cells fade and lift into place a beat after the shape starts opening,
     /// each trailing the one before it. Folded shut they are not just hidden but

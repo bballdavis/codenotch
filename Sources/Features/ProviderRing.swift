@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#elseif os(iOS)
+import UIKit
+#endif
 import SwiftUI
 
 /// The ring around a provider glyph: a grey track with a coloured arc that
@@ -18,7 +22,8 @@ struct ProviderRing: View {
     /// Nil when the provider reports what is left but never says out of what —
     /// there is no arc to draw, and inventing one would be a lie in a shape.
     let usedFraction: Double?
-    let glyph: ProviderGlyph
+    let glyph: ProviderGlyph?
+    var fallbackName = ""
     var customIconFilename: String? = nil
     /// Whether the arcs sweep by what is left rather than what is spent.
     /// Only the sweep flips: the bands still judge by what is spent, so a
@@ -39,10 +44,12 @@ struct ProviderRing: View {
     var activity: ActivitySummary?
     /// A fetch this cell asked for, in flight.
     var isRefreshing: Bool = false
+    #if os(macOS)
     var localPerformance: LocalModelPerformance?
     /// A local model's arc: how full its context was on the last request. Nil
     /// draws the whole ring, which is what a runtime that does not say gets.
     var localContextFraction: Double?
+    #endif
     /// The weekly limit, when the provider has one. Nil is the ordinary case
     /// for a provider with a single window, and draws nothing.
     var weeklyFraction: Double?
@@ -76,6 +83,7 @@ struct ProviderRing: View {
         usedFraction.map { Percent.metered($0, showingRemaining: showsRemaining) }
     }
     private var sweep: CGFloat { CGFloat(min(max(displayFraction ?? 0, 0), 1)) }
+    #if os(macOS)
     private var localSweep: CGFloat { Self.localSweep(for: localContextFraction) }
     /// The floor is a drawing decision only — the number under the ring and in
     /// the card stays true.
@@ -83,9 +91,7 @@ struct ProviderRing: View {
         guard let contextFraction else { return 1 }
         return max(NotchLayout.localArcMinimumSweep, CGFloat(min(max(contextFraction, 0), 1)))
     }
-    private var primaryColor: Color {
-        isStale ? Palette.textSecondary : band.color(accent: accentColor)
-    }
+    #endif
 
     /// The ring's actual stroke colour: a continuous ramp when that style is chosen, falling
     /// back to the discrete `band.color(accent:)` in hard-step mode and everywhere `band` itself
@@ -142,7 +148,7 @@ struct ProviderRing: View {
 
     @ViewBuilder private var busyWave: some View {
         if busyIndicatorStyle == .breath, let activity, activity.state == .working {
-            BusyWave(color: glyph.brandColor,
+            BusyWave(color: glyph?.brandColor ?? Palette.textPrimary,
                      outerRadius: NotchLayout.activityDiameter / 2 + NotchLayout.activityStroke / 2,
                      animates: !reduceMotion,
                      queued: activity.queued > 0)
@@ -150,6 +156,25 @@ struct ProviderRing: View {
         } else {
             EmptyView()
         }
+    }
+
+    @ViewBuilder private var headlineArc: some View {
+        if usedFraction != nil {
+            // Refreshing rotates the reading itself.
+            UsageRingArc(fraction: sweep, inset: NotchLayout.trackStroke / 2,
+                         color: primaryRingColor,
+                         style: StrokeStyle(lineWidth: NotchLayout.progressStroke, lineCap: .round),
+                         rotation: spin)
+                // A ring that snaps to a new value reads as a glitch; one
+                // that sweeps reads as a measurement being taken.
+                .animation(NotchMotion.reading, value: sweep)
+                .animation(NotchMotion.reading, value: band)
+
+            if let marker = paceMarkerFraction, !isRefreshing {
+                RingPaceMarker(position: marker)
+            }
+        }
+
     }
 
     var body: some View {
@@ -167,6 +192,7 @@ struct ProviderRing: View {
                 Circle()
                     .strokeBorder(Palette.ringTrack, lineWidth: NotchLayout.trackStroke)
 
+                #if os(macOS)
                 if localPerformance != nil || localContextFraction != nil {
                     // Two facts on one ring: the arc is the context filling up,
                     // the colour is the last response's speed. Inset by half the
@@ -185,28 +211,12 @@ struct ProviderRing: View {
                         .rotationEffect(.degrees(-90))
                         .animation(NotchMotion.reading, value: localSweep)
                         .animation(NotchMotion.reading, value: localPerformance?.band)
-                } else if usedFraction != nil {
-                    Circle()
-                        .inset(by: NotchLayout.trackStroke / 2)
-                        .trim(from: 0, to: sweep)
-                        .stroke(
-                            primaryRingColor,
-                            style: StrokeStyle(lineWidth: NotchLayout.progressStroke, lineCap: .round)
-                        )
-                        // Refreshing spins the reading itself rather than
-                        // overlaying a separate spinner: the thing being
-                        // refetched is the thing that should move, and a second
-                        // arc on the same track only competes with it.
-                        .rotationEffect(.degrees(-90 + spin))
-                        // A ring that snaps to a new value reads as a glitch; one
-                        // that sweeps reads as a measurement being taken.
-                        .animation(NotchMotion.reading, value: sweep)
-                        .animation(NotchMotion.reading, value: band)
-
-                    if let marker = paceMarkerFraction, !isRefreshing {
-                        RingPaceMarker(position: marker)
-                    }
+                } else {
+                    headlineArc
                 }
+                #else
+                headlineArc
+                #endif
 
                 // The weekly limit, when there is one and it has been asked
                 // for. Same start and direction as the headline arc, so the
@@ -233,17 +243,11 @@ struct ProviderRing: View {
                                                    dash: weeklyRingDashed ? [4, 2] : []))
                         .opacity(reduceTransparency ? 1 : 0.7)
 
-                    Circle()
-                        .inset(by: inset)
-                        .trim(from: 0, to: weeklySweep)
-                        .stroke(
-                            weeklyRingColor,
-                            style: StrokeStyle(lineWidth: NotchLayout.weeklyRingStroke,
-                                               lineCap: weeklyRingDashed ? .butt : .round,
-                                               dash: weeklyRingDashed ? [4, 2] : [])
-                        )
+                    UsageRingArc(fraction: weeklySweep, inset: inset, color: weeklyRingColor,
+                                 style: StrokeStyle(lineWidth: NotchLayout.weeklyRingStroke,
+                                                    lineCap: weeklyRingDashed ? .butt : .round,
+                                                    dash: weeklyRingDashed ? [4, 2] : []))
                         .opacity(reduceTransparency ? 1 : 0.8)
-                        .rotationEffect(.degrees(-90))
                         .animation(NotchMotion.reading, value: weeklySweep)
                         .animation(NotchMotion.reading, value: weeklyBand)
 
@@ -255,11 +259,16 @@ struct ProviderRing: View {
                     }
                 }
 
-                ProviderGlyphView(glyph: glyph, customIconFilename: customIconFilename)
-                    .foregroundStyle(Palette.textPrimary)
-                    // A spent limit dims its glyph so the ring reads as "waiting".
-                    // Under reduce-transparency, boost opacity so it stays legible without low alpha.
-                    .opacity(band == .exhausted ? (reduceTransparency ? 0.7 : 0.35) : 1)
+                Group {
+                    if let glyph {
+                        ProviderGlyphView(glyph: glyph, customIconFilename: customIconFilename)
+                    } else {
+                        Text(fallbackName.prefix(1)).font(.system(size: Design.px(41), weight: .semibold))
+                    }
+                }
+                .foregroundStyle(Palette.textPrimary)
+                // A spent limit dims its glyph so the ring reads as "waiting".
+                .opacity(band == .exhausted ? (reduceTransparency ? 0.7 : 0.35) : 1)
             }
             .opacity(isStale ? (reduceTransparency ? 0.75 : 0.45) : 1)
 
@@ -362,6 +371,7 @@ private struct ActivityArc: View {
     }
 }
 
+#if os(macOS)
 struct ProviderCell: View {
     let snapshot: ProviderSnapshot
     var activity: ActivitySummary?
@@ -465,6 +475,8 @@ struct ProviderCell: View {
     }
 }
 
+#endif
+
 /// Angle (in degrees) for a marker on a circular progress ring, starting at 12 o'clock and sweeping clockwise.
 func ringPaceMarkerAngle(position: Double) -> Double {
     position * 360
@@ -544,6 +556,7 @@ extension EnvironmentValues {
 /// The working arc as a shape layer: a quarter of the activity circle from
 /// 3 o'clock clockwise, or the whole circle as dots while requests are queued,
 /// turning clockwise once every 1.1 seconds.
+#if os(macOS)
 private struct SpinningArc: NSViewRepresentable {
     let color: Color
     let arcFraction: CGFloat
@@ -653,6 +666,75 @@ final class SpinningArcView: NSView {
     }
 }
 
+#elseif os(iOS)
+private struct SpinningArc: UIViewRepresentable {
+    let color: Color
+    let arcFraction: CGFloat
+    let dashed: Bool
+    let inset: CGFloat
+    let turns: Bool
+
+    func makeUIView(context: Context) -> ArcView { ArcView() }
+
+    func updateUIView(_ view: ArcView, context: Context) {
+        view.configure(color: UIColor(color), arcFraction: arcFraction,
+                       dashed: dashed, inset: inset, turns: turns)
+    }
+
+    final class ArcView: UIView {
+        private let arc = CAShapeLayer()
+        private var inset: CGFloat = 0
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            arc.fillColor = nil
+            arc.lineCap = .round
+            arc.lineWidth = NotchLayout.activityStroke
+            layer.addSublayer(arc)
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        func configure(color: UIColor, arcFraction: CGFloat, dashed: Bool, inset: CGFloat, turns: Bool) {
+            self.inset = inset
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            arc.strokeColor = color.resolvedColor(with: traitCollection).cgColor
+            arc.strokeEnd = arcFraction
+            arc.lineDashPattern = dashed ? [0.01, NSNumber(value: Double(arc.lineWidth * 2.2))] : nil
+            CATransaction.commit()
+            setNeedsLayout()
+
+            let key = "turn"
+            if !turns {
+                arc.removeAnimation(forKey: key)
+            } else if arc.animation(forKey: key) == nil {
+                let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+                turn.toValue = 2 * Double.pi
+                turn.duration = 1.1
+                turn.repeatCount = .infinity
+                arc.add(turn, forKey: key)
+            }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            arc.frame = bounds
+            let radius = max(0, min(bounds.width, bounds.height) / 2 - inset)
+            let path = CGMutablePath()
+            path.addArc(center: CGPoint(x: bounds.midX, y: bounds.midY), radius: radius,
+                        startAngle: 0, endAngle: 2 * .pi, clockwise: false)
+            arc.path = path
+            CATransaction.commit()
+        }
+    }
+}
+#endif
+
+#if os(macOS)
 /// **A cell's percentage**, on its own: under its ring, or — merged into the
 /// Mac's notch with a single ring — on the other side of the Mac's notch,
 /// where the notch widens with nothing else to carry.
@@ -740,15 +822,30 @@ struct ProviderReading: View {
     }
 
     private var underTheRing: some View {
+        UnderRingReading(text: text, isPair: snapshot.hasReading && weeklyReading != nil,
+                         foreground: foreground, typographyScale: typographyScale,
+                         compact: snapshot.localModel != nil)
+    }
+}
+
+#endif
+
+/// The reading carried beneath a desktop or phone notch ring.
+struct UnderRingReading: View {
+    let text: String
+    let isPair: Bool
+    let foreground: Color
+    var typographyScale: CGFloat = 1
+    var compact = false
+
+    var body: some View {
         Text(text)
-            .font(snapshot.hasReading && weeklyReading != nil ? Typography.percentPair(scale: typographyScale) : Typography.percent(scale: typographyScale))
+            .font(isPair ? Typography.percentPair(scale: typographyScale) : Typography.percent(scale: typographyScale))
             .foregroundStyle(foreground)
-            // Keep local speeds inside the ring's column so longer units
-            // cannot consume the notch's existing side margins.
             .lineLimit(1)
-            .minimumScaleFactor(snapshot.localModel == nil ? 1 : 0.5)
-            .fixedSize(horizontal: snapshot.localModel == nil, vertical: false)
-            .frame(width: snapshot.localModel == nil ? nil : NotchLayout.ringDiameter,
+            .minimumScaleFactor(compact ? 0.5 : 1)
+            .fixedSize(horizontal: !compact, vertical: false)
+            .frame(width: compact ? NotchLayout.ringDiameter : nil,
                    height: NotchLayout.percentLineHeight)
             .contentTransition(.numericText())
             .animation(NotchMotion.reading, value: text)

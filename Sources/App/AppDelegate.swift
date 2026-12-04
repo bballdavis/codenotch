@@ -468,21 +468,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 status: serverStatus,
                 getSnapshot: { @Sendable [weak store, weak fleet, weak preferences] in
                     guard let store, let fleet, let preferences else { return nil }
-                    let snap = await MainActor.run {
-                        PhoneLinkSnapshotBuilder.build(
-                            snapshots: Self.drawn(store.snapshots,
-                                                  weekly: preferences.weeklyHeadline,
-                                                  paced: preferences.claudeDailyPaceRing,
-                                                  fullest: preferences.fullestLimitHeadline),
-                            sessions: Array(fleet.sessions.values.flatMap { $0 }),
-                            disconnected: store.disconnected,
-                            order: preferences.providerOrder,
-                            serverName: PhoneLinkNetwork.getComputerName(),
-                            serverVersion: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.0",
-                            now: Date()
-                        )
+                    return await MainActor.run {
+                        PhoneLinkSnapshotBuilder.current(store: store, fleet: fleet, preferences: preferences)
                     }
-                    return try? JSONEncoder().encode(snap)
                 },
                 refreshAndGetSnapshot: { @Sendable [weak store, weak fleet, weak preferences] in
                     guard let store, let fleet, let preferences else { return nil }
@@ -495,21 +483,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         if !isRef { break }
                         try? await Task.sleep(nanoseconds: 1_000_000_000)
                     }
-                    let snap = await MainActor.run {
-                        PhoneLinkSnapshotBuilder.build(
-                            snapshots: Self.drawn(store.snapshots,
-                                                  weekly: preferences.weeklyHeadline,
-                                                  paced: preferences.claudeDailyPaceRing,
-                                                  fullest: preferences.fullestLimitHeadline),
-                            sessions: Array(fleet.sessions.values.flatMap { $0 }),
-                            disconnected: store.disconnected,
-                            order: preferences.providerOrder,
-                            serverName: PhoneLinkNetwork.getComputerName(),
-                            serverVersion: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.0",
-                            now: Date()
-                        )
+                    return await MainActor.run {
+                        PhoneLinkSnapshotBuilder.current(store: store, fleet: fleet, preferences: preferences)
                     }
-                    return try? JSONEncoder().encode(snap)
                 }
             )
             self.phoneLinkServerStatus = serverStatus
@@ -1595,7 +1571,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor func openConnectPhone() {
         guard PhoneLink.isAvailable, let pairing = phoneLinkPairing, let registry = phoneLinkRegistry, let status = phoneLinkServerStatus else { return }
         if preferences?.phoneLinkEnabled == false { preferences?.phoneLinkEnabled = true }
-        PhoneLinkWindowController.shared.show(pairing: pairing, registry: registry, port: preferences?.phoneLinkPort ?? 8788, serverStatus: status)
+        PhoneLinkWindowController.shared.show(pairing: pairing, registry: registry,
+                                              port: preferences?.phoneLinkPort ?? 8788, serverStatus: status,
+                                              relay: preferences?.phoneLinkRelay)
     }
 
     func applicationWillTerminate(_ notification: Notification) {

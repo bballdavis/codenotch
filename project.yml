@@ -99,26 +99,8 @@ targets:
             "100.64.0.0/10":
               NSExceptionAllowsInsecureHTTPLoads: true
         NSLocalNetworkUsageDescription: "Codenotch answers your phone on this network so it can show your usage."
-        # --- Sparkle -------------------------------------------------------
-        # Beside the download itself, on hivinz.com. It used to point at a
-        # GitHub Pages URL for a repo that was never created, so every check
-        # got a 404 and Sparkle reported "an error occurred in retrieving
-        # update information" — correctly, since there was nothing there.
-        #
-        # Must stay reachable for as long as any copy is installed: the feed is
-        # the only route by which a shipped build can ever be replaced.
-        SUFeedURL: https://hivinz.com/appcast.xml
-        # The public half of the EdDSA key in the login keychain. Sparkle
-        # refuses any update not signed by its private half, so a hijacked feed
-        # or a swapped download cannot install code. Losing the private key
-        # means no existing install can ever be updated again — back it up.
-        SUPublicEDKey: rmUfT5r49nR+3HdkbR5/YYLghfnAi6L49eOk3sIegSk=
-        # Set explicitly so Sparkle never asks on first launch. Left unset, it
-        # shows a "check for updates automatically?" prompt, which is exactly
-        # the permission this is meant to avoid.
-        SUEnableAutomaticChecks: true
-        # Never downloads unasked: a new version is offered in the notch and
-        # installed when Update is chosen — see `Updater`.
+        # Fork testing builds are updated by reviewed upstream merges and rebuilds.
+        SUEnableAutomaticChecks: false
         SUAutomaticallyUpdate: false
         SUScheduledCheckInterval: 86400
     settings:

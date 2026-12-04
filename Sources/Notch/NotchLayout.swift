@@ -1,4 +1,10 @@
+#if os(macOS)
 import AppKit
+typealias NotchLayoutFont = NSFont
+#elseif os(iOS)
+import UIKit
+typealias NotchLayoutFont = UIFont
+#endif
 
 /// Every measurement is quoted in design-frame pixels so it can be checked
 /// against `docs/design/frame-124-hover-tooltip.png` directly.
@@ -29,6 +35,7 @@ enum NotchLayout {
     static func ringMargin(for edge: NotchEdge) -> CGFloat { sideRingMargin }
 
 
+    static let bezelBleed: CGFloat = 2
     static let curlRadius   = Design.px(103)
     /// The small inverse corner where a flush bar meets the screen's frame.
     ///
@@ -246,20 +253,20 @@ enum NotchLayout {
     /// The percent label's line box. Fixed rather than intrinsic so the panel
     /// geometry can be worked out in AppKit before SwiftUI lays anything out.
     static let percentLineHeight: CGFloat = {
-        let font = NSFont.systemFont(ofSize: Design.fontSize(capPixels: 27), weight: .semibold)
+        let font = NotchLayoutFont.systemFont(ofSize: Design.fontSize(capPixels: 27), weight: .semibold)
         return ceil(font.ascender - font.descender + font.leading)
     }()
 
     static func cardTitleLineHeight(scale: CGFloat = 1.0) -> CGFloat {
-        lineHeight(NSFont.systemFont(ofSize: Typography.fontSize(capPixels: 26, scale: scale), weight: .semibold))
+        lineHeight(NotchLayoutFont.systemFont(ofSize: Typography.fontSize(capPixels: 26, scale: scale), weight: .semibold))
     }
     static let cardTitleLineHeight: CGFloat = cardTitleLineHeight(scale: 1.0)
 
     /// The card's body face. Held rather than rebuilt at each use: the line
     /// height below and the wrap measurement in `bodyTextHeight` have to be
     /// measuring the same font, or the budget and the text disagree.
-    static func cardBodyFont(scale: CGFloat = 1.0) -> NSFont {
-        NSFont.systemFont(ofSize: Typography.fontSize(capPixels: 18, scale: scale), weight: .regular)
+    static func cardBodyFont(scale: CGFloat = 1.0) -> NotchLayoutFont {
+        NotchLayoutFont.systemFont(ofSize: Typography.fontSize(capPixels: 18, scale: scale), weight: .regular)
     }
     static let cardBodyFont = cardBodyFont(scale: 1.0)
 
@@ -292,11 +299,13 @@ enum NotchLayout {
         let baseLineHeight = cardBodyLineHeight(scale: scale)
         guard !text.isEmpty else { return baseLineHeight }
         let font = cardBodyFont(scale: scale)
-        let bounds = (text as NSString).boundingRect(
-            with: CGSize(width: width, height: .greatestFiniteMagnitude),
-            options: [.usesLineFragmentOrigin, .usesFontLeading],
-            attributes: [.font: font]
-        )
+        let size = CGSize(width: width, height: .greatestFiniteMagnitude)
+        let options: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
+        #if os(macOS)
+        let bounds = (text as NSString).boundingRect(with: size, options: options, attributes: [.font: font])
+        #else
+        let bounds = (text as NSString).boundingRect(with: size, options: options, attributes: [.font: font], context: nil)
+        #endif
         let lines = max(1, Int((bounds.height / baseLineHeight).rounded(.up)))
         return CGFloat(lines) * baseLineHeight
     }
@@ -327,7 +336,7 @@ enum NotchLayout {
     /// What `splitRowFits` keeps back — see its note.
     static let splitRowSlack = Design.px(24)
 
-    private static func lineHeight(_ font: NSFont) -> CGFloat {
+    private static func lineHeight(_ font: NotchLayoutFont) -> CGFloat {
         ceil(font.ascender - font.descender + font.leading)
     }
 

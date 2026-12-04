@@ -59,6 +59,12 @@ The installer is not code-signed, so the first time it runs SmartScreen says *Wi
 your PC*. Choose **More info**, then **Run anyway**. Every Windows change also leaves an
 installer on its [Windows Package run](../../actions/workflows/windows-package.yml).
 
+## CodeNotchLive companion
+
+This fork adds a self-hosted iPhone companion for Codenotch. See the
+[companion guide](docs/codenotch-live/index.md) for pairing, architecture,
+testing, and upstream updates.
+
 ## Connect your phone
 
 The Codenotch phone app (iOS and Android) can show the same usage

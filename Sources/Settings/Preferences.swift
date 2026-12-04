@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import ServiceManagement
@@ -61,6 +62,12 @@ final class Preferences: ObservableObject {
     @Published var phoneLinkPort: Int {
         didSet { defaults.set(phoneLinkPort, forKey: Keys.phoneLinkPort) }
     }
+
+    @Published var phoneLinkRelayAddress: String {
+        didSet { defaults.set(phoneLinkRelayAddress, forKey: Keys.phoneLinkRelayAddress) }
+    }
+
+    var phoneLinkRelay: PhoneLinkRelay? { PhoneLinkRelay(phoneLinkRelayAddress) }
 
 
     @Published var lmstudioEndpoint: String {
@@ -800,6 +807,7 @@ final class Preferences: ObservableObject {
         static let ollamaEndpoint = "ollamaEndpoint"
         static let phoneLinkEnabled = "phoneLinkEnabled"
         static let phoneLinkPort = "phoneLinkPort"
+        static let phoneLinkRelayAddress = "phoneLinkRelayAddress"
 
         static let lmstudioEndpoint = "lmstudioEndpoint"
         static let omlxEndpoint = "omlxEndpoint"
@@ -1217,6 +1225,7 @@ final class Preferences: ObservableObject {
         // says where it listens, and 1234 is what it ships with.
         self.phoneLinkEnabled = defaults.object(forKey: Keys.phoneLinkEnabled) as? Bool ?? false
         self.phoneLinkPort = defaults.object(forKey: Keys.phoneLinkPort) as? Int ?? 8788
+        self.phoneLinkRelayAddress = defaults.string(forKey: Keys.phoneLinkRelayAddress) ?? ""
 
         self.lmstudioEndpoint = (try? LMStudioEndpoint.parse(
             defaults.string(forKey: Keys.lmstudioEndpoint)
@@ -1682,5 +1691,34 @@ final class Preferences: ObservableObject {
             launchAtLoginProblem = L10n.t("macOS refused this — try moving Codenotch to /Applications.")
             launchAtLogin = Self.isRegisteredForLogin
         }
+    }
+}
+
+
+extension Preferences {
+    var phoneLinkRingSettings: PhoneLinkRingSettings {
+        let accent: UInt32?
+        if accentColor == .system,
+           let color = NSColor.controlAccentColor.usingColorSpace(.sRGB) {
+            let red = UInt32((color.redComponent * 255).rounded())
+            let green = UInt32((color.greenComponent * 255).rounded())
+            let blue = UInt32((color.blueComponent * 255).rounded())
+            accent = (red << 16) | (green << 8) | blue
+        } else {
+            accent = UInt32(accentColor.rawValue, radix: 16)
+        }
+        return PhoneLinkRingSettings(showsRemaining: showsRemainingInNotch,
+                                     showsReading: showsNotchReadings,
+                                     showsWeeklyReading: weeklyReading,
+                                     weeklyRing: weeklyRing.rawValue,
+                                     weeklyRingDashed: weeklyRingDashed,
+                                     shutRingsWhenSpent: shutRingsWhenSpent,
+                                     watchLimit: watchLimit,
+                                     criticalLimit: criticalLimit,
+                                     colorTransitionStyle: colorTransitionStyle.rawValue,
+                                     accentColor: accent,
+                                     busyIndicatorStyle: busyIndicatorStyle.rawValue,
+                                     surfaceStyle: notchSurfaceStyle.rawValue,
+                                     resetTimeFormat: resetTimeFormat.rawValue)
     }
 }

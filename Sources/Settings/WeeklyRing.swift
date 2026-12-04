@@ -24,6 +24,7 @@ enum WeeklyRing: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    #if os(macOS)
     var title: String {
         switch self {
         case .off:     return L10n.t("Off")
@@ -42,6 +43,7 @@ enum WeeklyRing: String, CaseIterable, Identifiable {
             return L10n.t("A thinner ring for the weekly limit, drawn around the main one, in the margin between the ring and the notch edge.")
         }
     }
+    #endif
 
     /// Where the arc's centre-line sits, measured from the ring's centre. Nil
     /// when there is no second ring to place.

@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import SwiftUI
 
@@ -137,3 +138,27 @@ final class BusyWaveView: NSView {
         disc.add(breath, forKey: Self.animationKey)
     }
 }
+
+#elseif os(iOS)
+import SwiftUI
+
+struct BusyWave: View {
+    let color: Color
+    let outerRadius: CGFloat
+    let animates: Bool
+    let queued: Bool
+
+    var body: some View {
+        TimelineView(.animation(paused: !animates)) { context in
+            let duration = queued ? 0.55 : 1.1
+            let position = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2 * duration)
+            let breath = (1 - cos(position / duration * .pi)) / 2
+            Circle()
+                .fill(color.opacity(animates ? 0.32 * (0.35 + 0.65 * breath) : 0.18))
+                .frame(width: 2 * outerRadius, height: 2 * outerRadius)
+                .scaleEffect(animates ? 0.88 + 0.12 * breath : 1)
+        }
+        .allowsHitTesting(false)
+    }
+}
+#endif

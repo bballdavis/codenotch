@@ -7,17 +7,19 @@ struct PhoneLinkPairingView: View {
     @ObservedObject var registry: PhoneLinkRegistry
     let port: Int
     @ObservedObject var serverStatus: PhoneLinkServerStatus
+    var relay: PhoneLinkRelay? = nil
     
     @State private var copied = false
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     private var advertisedPort: Int {
+        if let relay { return relay.port }
         if case .ready(let boundPort) = serverStatus.state { return boundPort }
         return port
     }
     
     var link: String {
-        let hosts = PhoneLinkNetwork.getHosts().joined(separator: ",")
+        let hosts = relay?.host ?? PhoneLinkNetwork.getHosts().joined(separator: ",")
         let name = PhoneLinkNetwork.getComputerName()
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_.~"))
         let encodedName = name.addingPercentEncoding(withAllowedCharacters: allowed) ?? name
@@ -121,7 +123,8 @@ struct PhoneLinkPairingView: View {
                     .font(.footnote)
                     .padding(.top, 8)
                     
-                    Text(L10n.t("Your phone must be on the same Wi-Fi as this Mac."))
+                    Text(relay.map { "Via relay at \($0.address)" }
+                         ?? L10n.t("Your phone must be on the same Wi-Fi as this Mac."))
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 }
