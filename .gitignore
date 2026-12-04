@@ -13,3 +13,9 @@ xcuserdata/
 .forgeguard/
 .playwright-mcp/
 /plans/
+
+# Local settings: LAN addresses, Apple team IDs, tokens. Copy the matching
+# .env.example and keep the real values only on this machine.
+.env
+.env.*
+!.env.example
