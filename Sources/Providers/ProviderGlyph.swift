@@ -205,6 +205,7 @@ struct ProviderGlyphView: View {
     let glyph: ProviderGlyph
     var customIconFilename: String? = nil
     var size: CGFloat = Design.px(46)
+    var customIconData: Data? = nil
 
     var body: some View {
         Group {
@@ -224,7 +225,11 @@ struct ProviderGlyphView: View {
                     .fill(style: FillStyle(eoFill: true))
             }
             #else
-            if let image = UIImage(named: glyph.assetName) {
+            if let customIconData, let image = UIImage(data: customIconData) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+            } else if let image = UIImage(named: glyph.assetName) {
                 Image(uiImage: image)
                     .renderingMode(.template)
                     .resizable()

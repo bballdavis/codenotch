@@ -300,11 +300,12 @@ enum NotchLayout {
         guard !text.isEmpty else { return baseLineHeight }
         let font = cardBodyFont(scale: scale)
         let size = CGSize(width: width, height: .greatestFiniteMagnitude)
-        let options: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
         #if os(macOS)
-        let bounds = (text as NSString).boundingRect(with: size, options: options, attributes: [.font: font])
+        let bounds = (text as NSString).boundingRect(with: size, options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                                     attributes: [.font: font])
         #else
-        let bounds = (text as NSString).boundingRect(with: size, options: options, attributes: [.font: font], context: nil)
+        let bounds = (text as NSString).boundingRect(with: size, options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                                     attributes: [.font: font], context: nil)
         #endif
         let lines = max(1, Int((bounds.height / baseLineHeight).rounded(.up)))
         return CGFloat(lines) * baseLineHeight

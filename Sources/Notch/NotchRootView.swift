@@ -352,63 +352,10 @@ struct NotchRootView: View {
     private func notchCopy<Clip: Shape>(_ place: NotchPlacement, wing: NotchViewModel.Wing,
                                         shape: SideNotchShape, clip: Clip,
                                         dock: Bool) -> some View {
-        // Glass reaches the notch open and folded alike, so a glass style
-        // never turns into a black pill at rest.
-        //
-        // The drawn style, so the dock style on the top edge is Dark glass
-        // here too. Reduce transparency means "no see-through chrome", which
-        // for the notch is the solid style — the same precedence the Settings
-        // window applies to its own translucent chrome.
-        let glassy = model.drawnSurfaceStyle.isGlass
-            && !reduceTransparency
-
-        return ZStack {
-            if glassy && !dock {
-                if #available(macOS 26.0, *) {
-                    // The same layer twice, once without the material: an
-                    // offscreen `ImageRenderer` cannot draw the system glass
-                    // faithfully, so the pixel tests ask for the glass path
-                    // with the material left out and check the parts that are
-                    // ours. See TASKS.md, "The hardware's band stays black".
-                    if headlessGlass {
-                        Color.clear
-                            .frame(width: place.panelSize.width, height: place.panelSize.height)
-                            .background {
-                                if let dim = model.drawnSurfaceStyle.glassDim {
-                                    Rectangle().fill(dim)
-                                }
-                            }
-                            .id(model.isExpanded)
-                    } else {
-                        Color.clear
-                            .frame(width: place.panelSize.width, height: place.panelSize.height)
-                            .glassEffect(model.drawnSurfaceStyle.glass, in: Rectangle())
-                            .background {
-                                if let dim = model.drawnSurfaceStyle.glassDim {
-                                    Rectangle().fill(dim)
-                                }
-                            }
-                            .id(model.isExpanded)
-                    }
-                }
-            }
-
-            ZStack {
-                // Nothing of ours underneath: a wash of our own would override the
-                // Clear/Tinted choice in Appearance settings, which is the whole
-                // point of handing this surface to the system. `darkGlass` is the
-                // one deliberate exception, and its dim sits behind the glass
-                // itself above, not here. The dock's slab has none at all: its
-                // tint is part of the glass.
-                //
-                // No `else`: the solid fill below is mounted in every style anyway,
-                // and below macOS 26 `glassy` is always false, so it is simply left
-                // at full opacity.
-                // Joined, the black is the one merged span underneath instead.
-                shape.fill(Palette.notch).opacity(glassy || dock || model.drawsMergedNotch ? 0 : 1)
-
-            }
-        }   
+        // Shared with the iPhone's notch — see `NotchSurface`.
+        NotchSurface(shape: shape, style: model.drawnSurfaceStyle, glassSize: place.panelSize,
+                     dock: dock, drawsMergedNotch: model.drawsMergedNotch,
+                     isExpanded: model.isExpanded)
             // The glass and the fill both stay mounted so folding keeps
             // animating one shape rather than swapping one view for another
             // mid-flight; the crossfade rides on the unfold animation already

@@ -25,6 +25,7 @@ struct ProviderRing: View {
     let glyph: ProviderGlyph?
     var fallbackName = ""
     var customIconFilename: String? = nil
+    var customIconData: Data? = nil
     /// Whether the arcs sweep by what is left rather than what is spent.
     /// Only the sweep flips: the bands still judge by what is spent, so a
     /// nearly empty ring still reads red — that is what almost-out means.
@@ -60,6 +61,9 @@ struct ProviderRing: View {
     /// derived from elapsed time in the reset window.
     var paceMarkerFraction: Double? = nil
     var weeklyPaceMarkerFraction: Double? = nil
+    /// The iPhone's selected ring: the headline arc blooms in its own colour.
+    /// The Mac never sets it — hover there is the card, not the ring.
+    var glows: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.codenotchReduceTransparency) private var reduceTransparency
@@ -158,6 +162,31 @@ struct ProviderRing: View {
         }
     }
 
+    /// `glows`: a soft disc in the arc's colour, and the arc itself again,
+    /// widened and blurred, so it is the reading that lights up and not a
+    /// frame drawn around it. No arc to repeat, the disc alone in white.
+    private var selectionGlow: some View {
+        let color = usedFraction == nil ? Palette.textPrimary : primaryRingColor
+        return ZStack {
+            Circle()
+                .fill(RadialGradient(colors: [color.opacity(0.34), color.opacity(0)], center: .center,
+                                     startRadius: 0, endRadius: NotchLayout.ringDiameter * 0.95))
+                .frame(width: NotchLayout.ringDiameter * 1.9, height: NotchLayout.ringDiameter * 1.9)
+            if usedFraction != nil {
+                // At the ring's own size, over the arc it repeats: left to
+                // fill the disc's frame it drew a second arc floating 20pt
+                // outside the ring.
+                UsageRingArc(fraction: sweep, inset: NotchLayout.trackStroke / 2, color: color,
+                             style: StrokeStyle(lineWidth: NotchLayout.trackStroke, lineCap: .round),
+                             rotation: spin)
+                    .frame(width: NotchLayout.ringDiameter, height: NotchLayout.ringDiameter)
+                    .blur(radius: NotchLayout.progressStroke * 0.9)
+            }
+        }
+        .animation(NotchMotion.reading, value: sweep)
+        .accessibilityHidden(true)
+    }
+
     @ViewBuilder private var headlineArc: some View {
         if usedFraction != nil {
             // Refreshing rotates the reading itself.
@@ -191,6 +220,9 @@ struct ProviderRing: View {
             ZStack {
                 Circle()
                     .strokeBorder(Palette.ringTrack, lineWidth: NotchLayout.trackStroke)
+                    // A background, so the bloom spills past the ring without
+                    // growing the cell it is laid out in.
+                    .background { if glows { selectionGlow } }
 
                 #if os(macOS)
                 if localPerformance != nil || localContextFraction != nil {
@@ -261,7 +293,7 @@ struct ProviderRing: View {
 
                 Group {
                     if let glyph {
-                        ProviderGlyphView(glyph: glyph, customIconFilename: customIconFilename)
+                        ProviderGlyphView(glyph: glyph, customIconFilename: customIconFilename, customIconData: customIconData)
                     } else {
                         Text(fallbackName.prefix(1)).font(.system(size: Design.px(41), weight: .semibold))
                     }

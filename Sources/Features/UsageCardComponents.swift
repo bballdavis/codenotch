@@ -304,7 +304,6 @@ struct TooltipHeader<Mark: View>: View {
     /// and nothing in it is clickable — so this is nil there and the header is
     /// exactly what it always was.
     var accessory: AnyView?
-    var titleColor: Color = Palette.textPrimary
     @ViewBuilder let mark: Mark
     @Environment(\.tooltipSecondaryInk) private var secondaryInk
     @Environment(\.typographyScale) private var typographyScale
@@ -316,7 +315,7 @@ struct TooltipHeader<Mark: View>: View {
                 HStack(spacing: 0) {
                     Text(title)
                         .font(Typography.cardTitle(scale: typographyScale))
-                        .foregroundStyle(titleColor)
+                        .foregroundStyle(Palette.textPrimary)
                         // The title names the model; a long note yields before it does.
                         .layoutPriority(1)
                     if let note {

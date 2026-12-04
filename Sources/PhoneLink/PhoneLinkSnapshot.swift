@@ -28,11 +28,12 @@ struct PhoneLinkSnapshot: Codable {
         var headlinePace: Double? = nil
         var weeklyPace: Double? = nil
         var resetCredits: ResetCredits? = nil
+        var customIcon: Data? = nil
         
         enum CodingKeys: String, CodingKey {
             case id, displayName, fidelity, status, windows, headlineId, block, account
             case glyph, fiveHourId, weeklyId, compactWeeklyId, weeklyExhausted
-            case tokenHistory, projects, headlineReading, headlinePace, weeklyPace, resetCredits
+            case tokenHistory, projects, headlineReading, headlinePace, weeklyPace, resetCredits, customIcon
         }
         
         func encode(to encoder: Encoder) throws {
@@ -53,6 +54,7 @@ struct PhoneLinkSnapshot: Codable {
             try container.encodeIfPresent(headlinePace, forKey: .headlinePace)
             try container.encodeIfPresent(weeklyPace, forKey: .weeklyPace)
             try container.encodeIfPresent(resetCredits, forKey: .resetCredits)
+            try container.encodeIfPresent(customIcon, forKey: .customIcon)
             
             if let headlineId = headlineId { try container.encode(headlineId, forKey: .headlineId) } else { try container.encodeNil(forKey: .headlineId) }
             if let block = block { try container.encode(block, forKey: .block) } else { try container.encodeNil(forKey: .block) }

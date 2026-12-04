@@ -158,7 +158,8 @@ struct PhoneLinkSnapshotBuilder {
                 weeklyPace: showsPace ? snap.weeklyLimitWindow?.paceMarkerFraction(now: now, showingRemaining: showsRemaining) : nil,
                 resetCredits: snap.availableResetCredits(at: now).map {
                     .init(availableCount: $0.availableCount, nextExpiry: $0.nextExpiry, checkedAt: $0.checkedAt)
-                }
+                },
+                customIcon: snap.customIconFilename.flatMap { CustomIconStore.phoneThumbnail(filename: $0) }
             )
             providers.append(p)
         }
