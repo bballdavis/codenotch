@@ -537,12 +537,25 @@ public enum CustomIconStore {
         return NSImage(contentsOf: fileURL)
     }
 
+    /// Thumbnails already made, by file and modification date. A phone
+    /// following the Mac's readings rebuilds the snapshot twice a second.
+    private static let phoneThumbnails = NSCache<NSString, NSData>()
+
     /// Phone Link needs the displayed icon at ring scale, without the original image file.
     static func phoneThumbnail(filename: String) -> Data? {
         let directory = customIconsDirectory.resolvingSymlinksInPath()
         let url = directory.appendingPathComponent(filename).resolvingSymlinksInPath()
-        guard url.deletingLastPathComponent().path == directory.path, url.pathExtension == "png",
-              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+        guard url.deletingLastPathComponent().path == directory.path, url.pathExtension == "png" else { return nil }
+        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        let key = "\(url.path)|\(modified?.timeIntervalSinceReferenceDate ?? 0)" as NSString
+        if let cached = phoneThumbnails.object(forKey: key) { return cached as Data }
+        guard let thumbnail = makePhoneThumbnail(url) else { return nil }
+        phoneThumbnails.setObject(thumbnail as NSData, forKey: key)
+        return thumbnail
+    }
+
+    private static func makePhoneThumbnail(_ url: URL) -> Data? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,

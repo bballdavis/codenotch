@@ -6,6 +6,10 @@ struct PhoneLinkSnapshot: Codable {
         let version: String
         let generatedAt: String
         let demo: Bool
+        /// A digest of everything in the snapshot except `generatedAt`. A
+        /// phone sends it back to wait for the next change instead of polling;
+        /// nil from a Mac that cannot wait.
+        var revision: String? = nil
     }
     
     struct Provider: Codable, Identifiable {
@@ -182,7 +186,7 @@ struct PhoneLinkSnapshot: Codable {
         }
     }
     
-    let server: ServerInfo
+    var server: ServerInfo
     let providers: [Provider]
     let sessions: [Session]
     var ringSettings: PhoneLinkRingSettings? = nil

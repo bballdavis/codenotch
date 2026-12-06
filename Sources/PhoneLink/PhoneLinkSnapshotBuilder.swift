@@ -1,8 +1,16 @@
+import CryptoKit
 import Foundation
 
 struct PhoneLinkSnapshotBuilder {
+    /// The last snapshot built, for readers that can share one.
+    @MainActor private static var recent: (built: ContinuousClock.Instant, data: Data)?
+
+    /// `reuseWithin` lets readers that arrive together share one build:
+    /// every waiting phone reads again each half second.
     @MainActor
-    static func current(store: UsageStore, fleet: NotchFleet, preferences: Preferences) -> Data? {
+    static func current(store: UsageStore, fleet: NotchFleet, preferences: Preferences,
+                        reuseWithin: Duration = .zero) -> Data? {
+        if let recent = Self.recent, ContinuousClock.now - recent.built < reuseWithin { return recent.data }
         let readings = AppDelegate.drawn(store.snapshots,
                                         weekly: preferences.weeklyHeadline,
                                         paced: preferences.claudeDailyPaceRing,
@@ -20,7 +28,35 @@ struct PhoneLinkSnapshotBuilder {
             projects: projectBreakdowns(for: readings),
             showsPace: preferences.showUsagePace
         )
-        return try? JSONEncoder().encode(snapshot)
+        let data = encode(snapshot)
+        if let data { Self.recent = (.now, data) }
+        return data
+    }
+
+    /// The snapshot as sent, stamped with its revision.
+    static func encode(_ snapshot: PhoneLinkSnapshot) -> Data? {
+        var stamped = snapshot
+        stamped.server.revision = revision(of: snapshot)
+        return try? JSONEncoder().encode(stamped)
+    }
+
+    /// What a waiting phone compares: the snapshot without its timestamp, so
+    /// two builds of unchanged readings agree and any changed field doesn't.
+    static func revision(of snapshot: PhoneLinkSnapshot) -> String? {
+        var content = snapshot
+        let server = snapshot.server
+        content.server = .init(name: server.name, version: server.version, generatedAt: "", demo: server.demo)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let data = try? encoder.encode(content) else { return nil }
+        return SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Pace markers move with the clock. Kept to the precision the pace
+    /// summary is written at; with pace read on the minute (see `build`),
+    /// the clock alone changes the revision at most once a minute.
+    static func quantizedPace(_ fraction: Double?) -> Double? {
+        fraction.map { ($0 * 1000).rounded() / 1000 }
     }
 
     @MainActor
@@ -69,6 +105,11 @@ struct PhoneLinkSnapshotBuilder {
             demo: false
         )
         
+        // Pace is read on the minute: a 1-hour window would otherwise move
+        // its marker, and so the revision, every few seconds. The Mac draws
+        // its own marker at its last redraw, so this is no further behind.
+        let paceNow = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 60).rounded(.down) * 60)
+
         var providers: [PhoneLinkSnapshot.Provider] = []
         var orderedSnaps = snapshots
         
@@ -109,7 +150,7 @@ struct PhoneLinkSnapshotBuilder {
             
             let showsRemaining = ringSettings?.showsRemaining ?? false
             let windows = snap.windows.map { w in
-                let pace = showsPace ? w.usagePace(now: now) : nil
+                let pace = showsPace ? w.usagePace(now: paceNow) : nil
                 return PhoneLinkSnapshot.Window(
                     id: w.id,
                     label: w.label,
@@ -123,7 +164,7 @@ struct PhoneLinkSnapshotBuilder {
                     detail: w.detail,
                     prefersUsedText: w.prefersUsedText ? true : nil,
                     paceSummary: pace?.summary,
-                    paceMarker: showsPace ? w.paceMarkerFraction(now: now, showingRemaining: showsRemaining) : nil,
+                    paceMarker: showsPace ? quantizedPace(w.paceMarkerFraction(now: paceNow, showingRemaining: showsRemaining)) : nil,
                     summary: w.summary(showingRemaining: showsRemaining),
                     paceIsDeficit: pace?.isDeficit
                 )
@@ -154,8 +195,8 @@ struct PhoneLinkSnapshotBuilder {
                 },
                 projects: projects[snap.id],
                 headlineReading: snap.hasReading ? snap.headlineText(showingRemaining: showsRemaining) : "—",
-                headlinePace: showsPace ? snap.headline?.paceMarkerFraction(now: now, showingRemaining: showsRemaining) : nil,
-                weeklyPace: showsPace ? snap.weeklyLimitWindow?.paceMarkerFraction(now: now, showingRemaining: showsRemaining) : nil,
+                headlinePace: showsPace ? quantizedPace(snap.headline?.paceMarkerFraction(now: paceNow, showingRemaining: showsRemaining)) : nil,
+                weeklyPace: showsPace ? quantizedPace(snap.weeklyLimitWindow?.paceMarkerFraction(now: paceNow, showingRemaining: showsRemaining)) : nil,
                 resetCredits: snap.availableResetCredits(at: now).map {
                     .init(availableCount: $0.availableCount, nextExpiry: $0.nextExpiry, checkedAt: $0.checkedAt)
                 },

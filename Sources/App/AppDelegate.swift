@@ -469,7 +469,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 getSnapshot: { @Sendable [weak store, weak fleet, weak preferences] in
                     guard let store, let fleet, let preferences else { return nil }
                     return await MainActor.run {
-                        PhoneLinkSnapshotBuilder.current(store: store, fleet: fleet, preferences: preferences)
+                        // Waiting phones each read every half second; ones
+                        // reading together share a build.
+                        PhoneLinkSnapshotBuilder.current(store: store, fleet: fleet, preferences: preferences,
+                                                         reuseWithin: .milliseconds(400))
                     }
                 },
                 refreshAndGetSnapshot: { @Sendable [weak store, weak fleet, weak preferences] in
