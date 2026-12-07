@@ -2409,6 +2409,9 @@
         }
       }
     },
+    "%@ wk" : {
+
+    },
     "%@/hour" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28700,6 +28703,9 @@
         }
       }
     },
+    "End Live" : {
+
+    },
     "Endpoints over Tailscale" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -37427,7 +37433,7 @@
         }
       }
     },
-    "Live" : {
+    "Live, updated at %@" : {
 
     },
     "llama.cpp" : {
@@ -73532,9 +73538,6 @@
           }
         }
       }
-    },
-    "Updated at %@" : {
-
     },
     "Updates ask first, in the notch" : {
       "extractionState" : "manual",
