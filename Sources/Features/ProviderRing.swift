@@ -714,8 +714,11 @@ private struct SpinningArc: UIViewRepresentable {
     }
 
     final class ArcView: UIView {
+        private static let animationKey = "turn"
+
         private let arc = CAShapeLayer()
         private var inset: CGFloat = 0
+        private var turns = true
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -730,6 +733,7 @@ private struct SpinningArc: UIViewRepresentable {
 
         func configure(color: UIColor, arcFraction: CGFloat, dashed: Bool, inset: CGFloat, turns: Bool) {
             self.inset = inset
+            self.turns = turns
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             arc.strokeColor = color.resolvedColor(with: traitCollection).cgColor
@@ -737,17 +741,30 @@ private struct SpinningArc: UIViewRepresentable {
             arc.lineDashPattern = dashed ? [0.01, NSNumber(value: Double(arc.lineWidth * 2.2))] : nil
             CATransaction.commit()
             setNeedsLayout()
+            updateAnimation()
+        }
 
-            let key = "turn"
-            if !turns {
-                arc.removeAnimation(forKey: key)
-            } else if arc.animation(forKey: key) == nil {
-                let turn = CABasicAnimation(keyPath: "transform.rotation.z")
-                turn.toValue = 2 * Double.pi
-                turn.duration = 1.1
-                turn.repeatCount = .infinity
-                arc.add(turn, forKey: key)
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            updateAnimation()
+        }
+
+        /// Kept once added, as the Mac's is: iOS otherwise drops it when the
+        /// app goes to the background, and the arc stood still on the way
+        /// back until the app was relaunched. Re-added whenever it has gone
+        /// missing, as on a return to a window.
+        private func updateAnimation() {
+            guard turns, window != nil else {
+                arc.removeAnimation(forKey: Self.animationKey)
+                return
             }
+            guard arc.animation(forKey: Self.animationKey) == nil else { return }
+            let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+            turn.toValue = 2 * Double.pi
+            turn.duration = 1.1
+            turn.repeatCount = .infinity
+            turn.isRemovedOnCompletion = false
+            arc.add(turn, forKey: Self.animationKey)
         }
 
         override func layoutSubviews() {
