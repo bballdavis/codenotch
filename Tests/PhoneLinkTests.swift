@@ -648,28 +648,6 @@ final class PhoneLinkTests: XCTestCase {
         }
     }
 
-    func testRelayAddressMustBePrivateIPv4WithExplicitPort() {
-        XCTAssertEqual(PhoneLinkRelay(" http://192.168.1.4:8789/ ")?.address, "192.168.1.4:8789")
-        for address in ["8.8.8.8:8789", "192.168.1.999:8789", "192.168.1.04:8789",
-                        "192.168.1.4", "192.168.1.4:0", "192.168.1.4:8789/test",
-                        "user@192.168.1.4:8789", "192.168.1.4:8789?dest=other"] {
-            XCTAssertNil(PhoneLinkRelay(address), address)
-        }
-    }
-
-    func testLinkProbeRequiresBothRelayMarkerAndPhoneLinkV3() throws {
-        let url = try XCTUnwrap(URL(string: "http://192.168.1.4:8789/health"))
-        let relay = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200,
-                                                httpVersion: nil, headerFields: ["X-CodeNotch-Relay": "1"]))
-        let direct = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200,
-                                                 httpVersion: nil, headerFields: nil))
-        let healthy = Data(#"{"ok":true,"app":"codenotch","api":3}"#.utf8)
-        XCTAssertTrue(PhoneLinkRelay.isRelayHealth(healthy, response: relay))
-        XCTAssertFalse(PhoneLinkRelay.isRelayHealth(healthy, response: direct))
-        XCTAssertFalse(PhoneLinkRelay.isRelayHealth(Data(#"{"ok":true,"app":"codenotch","api":2}"#.utf8),
-                                                    response: relay))
-    }
-
     private struct ServerContext {
         let directory: URL
         let registry: PhoneLinkRegistry

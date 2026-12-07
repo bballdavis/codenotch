@@ -63,12 +63,6 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(phoneLinkPort, forKey: Keys.phoneLinkPort) }
     }
 
-    @Published var phoneLinkRelayAddress: String {
-        didSet { defaults.set(phoneLinkRelayAddress, forKey: Keys.phoneLinkRelayAddress) }
-    }
-
-    var phoneLinkRelay: PhoneLinkRelay? { PhoneLinkRelay(phoneLinkRelayAddress) }
-
 
     @Published var lmstudioEndpoint: String {
         didSet { defaults.set(lmstudioEndpoint, forKey: Keys.lmstudioEndpoint) }
@@ -807,7 +801,6 @@ final class Preferences: ObservableObject {
         static let ollamaEndpoint = "ollamaEndpoint"
         static let phoneLinkEnabled = "phoneLinkEnabled"
         static let phoneLinkPort = "phoneLinkPort"
-        static let phoneLinkRelayAddress = "phoneLinkRelayAddress"
 
         static let lmstudioEndpoint = "lmstudioEndpoint"
         static let omlxEndpoint = "omlxEndpoint"
@@ -1225,7 +1218,6 @@ final class Preferences: ObservableObject {
         // says where it listens, and 1234 is what it ships with.
         self.phoneLinkEnabled = defaults.object(forKey: Keys.phoneLinkEnabled) as? Bool ?? false
         self.phoneLinkPort = defaults.object(forKey: Keys.phoneLinkPort) as? Int ?? 8788
-        self.phoneLinkRelayAddress = defaults.string(forKey: Keys.phoneLinkRelayAddress) ?? ""
 
         self.lmstudioEndpoint = (try? LMStudioEndpoint.parse(
             defaults.string(forKey: Keys.lmstudioEndpoint)

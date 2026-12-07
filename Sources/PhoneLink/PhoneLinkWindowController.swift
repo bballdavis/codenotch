@@ -27,12 +27,12 @@ final class PhoneLinkWindowController: NSWindowController, NSWindowDelegate {
     
     @MainActor
     func show(pairing: PhoneLinkPairing, registry: PhoneLinkRegistry, port: Int,
-              serverStatus: PhoneLinkServerStatus, relay: PhoneLinkRelay? = nil) {
+              serverStatus: PhoneLinkServerStatus) {
         self.pairing = pairing
         pairing.openWindow()
         pairing.lastPaired = nil
         let view = PhoneLinkPairingView(pairing: pairing, registry: registry, port: port,
-                                        serverStatus: serverStatus, relay: relay)
+                                        serverStatus: serverStatus)
         window?.contentView = NSHostingView(rootView: view)
         window?.center()
         showWindow(nil)

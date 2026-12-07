@@ -1575,8 +1575,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard PhoneLink.isAvailable, let pairing = phoneLinkPairing, let registry = phoneLinkRegistry, let status = phoneLinkServerStatus else { return }
         if preferences?.phoneLinkEnabled == false { preferences?.phoneLinkEnabled = true }
         PhoneLinkWindowController.shared.show(pairing: pairing, registry: registry,
-                                              port: preferences?.phoneLinkPort ?? 8788, serverStatus: status,
-                                              relay: preferences?.phoneLinkRelay)
+                                              port: preferences?.phoneLinkPort ?? 8788, serverStatus: status)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
