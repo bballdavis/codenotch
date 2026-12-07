@@ -1,5 +1,6 @@
 name: Codenotch
 options:
+  preGenCommand: Scripts/local-signing.sh
   bundleIdPrefix: com.vinz
   deploymentTarget:
     macOS: "15.0"
@@ -47,6 +48,11 @@ targets:
   Codenotch:
     type: application
     platform: macOS
+    # Per-machine signing for Xcode builds (see Config/Signing.xcconfig). It
+    # sits on the targets because a target's xcconfig outranks the
+    # project-level signing settings above; with no local file it does nothing.
+    configFiles:
+      Debug: Config/Signing.xcconfig
     sources:
       - path: Sources
         excludes:
@@ -121,6 +127,8 @@ targets:
   CodenotchTests:
     type: bundle.unit-test
     platform: macOS
+    configFiles:
+      Debug: Config/Signing.xcconfig
     sources:
       - path: Tests
     dependencies:
