@@ -79796,7 +79796,51 @@
           }
         }
       }
-    }
+    },
+    "": {},
+    " · %@": {},
+    "%@%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@%2$@"
+          }
+        }
+      }
+    },
+    "+%@": {},
+    "Accent": {},
+    "Choose a computer": {},
+    "CodeNotchLive %@ (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "CodeNotchLive %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "Connect to the Mac’s network and refresh.": {},
+    "End Live": {},
+    "For remote access, choose Add phone in your relay dashboard. For a direct connection, use Connect a Phone in Codenotch.": {},
+    "Fullest": {},
+    "Go Live": {},
+    "Go live automatically": {},
+    "Last reading at %@": {},
+    "Link a computer in the relay dashboard, then refresh.": {},
+    "Live, updated at %@": {},
+    "No providers are reporting usage": {},
+    "No usage readings": {},
+    "or paste a link": {},
+    "Pair CodeNotchLive": {},
+    "Pairing link": {},
+    "Scan a code from your relay dashboard or Codenotch on your Mac.": {},
+    "Scan a pairing code": {},
+    "Select a computer linked to this relay to see its rings.": {},
+    "Waiting for %@": {},
+    "When the app opens. After you end it, it stays off until the app is next launched.": {}
   },
   "version": "1.0"
 }

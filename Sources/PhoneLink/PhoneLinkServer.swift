@@ -4,13 +4,9 @@ import NIOCore
 import NIOHTTP1
 import NIOPosix
 
-/// Whether phone pairing is offered at all.
-///
-/// Off until a phone app people can actually install exists: without one the
-/// Phone pane and "Connect Phone…" lead nowhere. While off, the server never
-/// listens, even for someone who switched it on in a development build.
+/// Phone Link is available in this fork. The listener remains opt-in in Settings.
 enum PhoneLink {
-    static let isAvailable = false
+    static let isAvailable = true
 }
 
 enum PhoneLinkServerState: Equatable {

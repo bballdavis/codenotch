@@ -441,6 +441,107 @@ final class PhoneLinkTests: XCTestCase {
         await context.server.stop()
     }
 
+    func testRevisionIgnoresTheTimestampAndFollowsTheReadings() throws {
+        func snapshot(used: Double, at seconds: TimeInterval) -> PhoneLinkSnapshot {
+            let provider = ProviderSnapshot(id: "claude", displayName: "Claude", glyph: .claude,
+                                            fidelity: .official, status: .ok,
+                                            windows: [.init(id: "session", label: "Current session",
+                                                            usedFraction: used)])
+            return PhoneLinkSnapshotBuilder.build(snapshots: [provider], sessions: [:], disconnected: [], order: [],
+                                                  serverName: "Mac", serverVersion: "1",
+                                                  now: Date(timeIntervalSince1970: seconds))
+        }
+        let first = try XCTUnwrap(PhoneLinkSnapshotBuilder.revision(of: snapshot(used: 0.06, at: 1_800_000_000)))
+        XCTAssertEqual(first.count, 32)
+        XCTAssertEqual(PhoneLinkSnapshotBuilder.revision(of: snapshot(used: 0.06, at: 1_800_000_009)), first)
+        XCTAssertNotEqual(PhoneLinkSnapshotBuilder.revision(of: snapshot(used: 0.07, at: 1_800_000_000)), first)
+
+        // With pace shown, a 1-hour window's marker moves every 3.6 seconds;
+        // read on the minute, the revision holds until the minute turns.
+        func paced(at seconds: TimeInterval) -> String? {
+            let provider = ProviderSnapshot(id: "kilo", displayName: "Kilo", glyph: .claude,
+                                            fidelity: .official, status: .ok,
+                                            windows: [.init(id: "hour", label: "Hour", usedFraction: 0.3,
+                                                            resetsAt: Date(timeIntervalSince1970: 1_800_001_800),
+                                                            duration: 3600)])
+            return PhoneLinkSnapshotBuilder.revision(of: PhoneLinkSnapshotBuilder.build(
+                snapshots: [provider], sessions: [:], disconnected: [], order: [],
+                serverName: "Mac", serverVersion: "1", now: Date(timeIntervalSince1970: seconds), showsPace: true))
+        }
+        XCTAssertEqual(paced(at: 1_800_000_000), paced(at: 1_800_000_059))
+        XCTAssertNotEqual(paced(at: 1_800_000_000), paced(at: 1_800_000_060))
+
+        let sent = try XCTUnwrap(PhoneLinkSnapshotBuilder.encode(snapshot(used: 0.06, at: 1_800_000_000)))
+        XCTAssertEqual(PhoneLinkRequestHandler.revision(in: sent), first)
+        XCTAssertEqual(try JSONDecoder().decode(PhoneLinkSnapshot.self, from: sent).server.revision, first)
+    }
+
+    func testOnlyAWellFormedRevisionAsksToWait() {
+        let revision = String(repeating: "0a", count: 16)
+        XCTAssertEqual(PhoneLinkRequestHandler.revisionAfter("/api/v3/snapshot?after=\(revision)"), revision)
+        XCTAssertNil(PhoneLinkRequestHandler.revisionAfter("/api/v3/snapshot"))
+        XCTAssertNil(PhoneLinkRequestHandler.revisionAfter("/api/v3/snapshot?after=\(revision.uppercased())"))
+        XCTAssertNil(PhoneLinkRequestHandler.revisionAfter("/api/v3/snapshot?after=\(revision.dropLast())"))
+        XCTAssertNil(PhoneLinkRequestHandler.revisionAfter("/api/v3/snapshot?after=\(revision)zz"))
+    }
+
+    func testSnapshotNamingItsRevisionWaitsForTheNextOne() async throws {
+        actor Readings {
+            private(set) var data: Data
+            init(_ data: Data) { self.data = data }
+            func set(_ data: Data) { self.data = data }
+        }
+        let first = Data("{\"server\":{\"revision\":\"\(String(repeating: "1", count: 32))\"}}".utf8)
+        let second = Data("{\"server\":{\"revision\":\"\(String(repeating: "2", count: 32))\"}}".utf8)
+        let readings = Readings(first)
+        let context = try await makeServer(getSnapshot: { await readings.data })
+        defer { context.cleanup() }
+        let deviceId = "5f798d46-049b-489b-85ad-9e3de53406d5"
+        let secret = Data(repeating: 0xab, count: 32)
+        XCTAssertTrue(context.registry.addOrUpdate(
+            device: PairedDevice(deviceId: deviceId, name: "Phone", platform: "ios", pairedAt: Date(),
+                                 lastSeenAt: Date(), lastSeenIP: "127.0.0.1"),
+            secret: secret))
+        let keys = PhoneLinkCrypto.deviceKeys(secret: secret)
+
+        func fetch(after revision: String) async throws -> Data {
+            let timestamp = String(Int(Date().timeIntervalSince1970))
+            let nonce = try PhoneLinkCrypto.randomBytes(count: 16).map { String(format: "%02x", $0) }.joined()
+            let path = "/api/v3/snapshot"
+            let uri = "\(path)?after=\(revision)"
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:\(context.port)\(uri)")!)
+            request.setValue(timestamp, forHTTPHeaderField: "x-cn-timestamp")
+            request.setValue(nonce, forHTTPHeaderField: "x-cn-nonce")
+            request.setValue(deviceId, forHTTPHeaderField: "x-cn-device")
+            request.setValue(PhoneLinkCrypto.signatureHex(key: keys.signature, ts: timestamp, nonce: nonce,
+                                                          method: "GET", uri: uri, bodyAsSent: Data()),
+                             forHTTPHeaderField: "x-cn-signature")
+            let (body, response) = try await URLSession.shared.data(for: request)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+            return try PhoneLinkCrypto.open(body, key: keys.encryption,
+                                            aad: PhoneLinkCrypto.responseAAD(ts: timestamp, nonce: nonce, method: "GET",
+                                                                             path: path, deviceId: deviceId,
+                                                                             status: 200))
+        }
+
+        // A revision the caller doesn't hold answers at once.
+        let started = ContinuousClock.now
+        let immediate = try await fetch(after: String(repeating: "f", count: 32))
+        XCTAssertEqual(immediate, first)
+        XCTAssertLessThan(ContinuousClock.now - started, .seconds(1))
+
+        // The one it holds waits until the readings change.
+        Task {
+            try? await Task.sleep(for: .milliseconds(800))
+            await readings.set(second)
+        }
+        let waited = ContinuousClock.now
+        let next = try await fetch(after: String(repeating: "1", count: 32))
+        XCTAssertEqual(next, second)
+        XCTAssertGreaterThanOrEqual(ContinuousClock.now - waited, .milliseconds(700))
+        await context.server.stop()
+    }
+
     @MainActor
     func testServerFailsClosedWithoutPrivateNetwork() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -494,6 +595,32 @@ final class PhoneLinkTests: XCTestCase {
     }
 
     @MainActor
+    func testSnapshotTransportsDesktopTokenHistoryAndRoutesSessionsToTheirProvider() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let today = CodexTokenUsage.dayKey(for: now, calendar: .current)
+        let provider = ProviderSnapshot(id: "claude-work", displayName: "Claude (Work)", glyph: .claude,
+                                        fidelity: .official, status: .ok,
+                                        windows: [.init(id: "session", group: "Limits", label: "Current session",
+                                                        usedFraction: 0.06, detail: "Weekly reserve")],
+                                        tokenUsage: .init(summary: .init(lifetimeTokens: 1_000),
+                                                          dailyUsageBuckets: [.init(startDate: today, tokens: 120)]))
+        let session = AgentSession(id: "session-id", name: "Working", detail: "App", state: .busy,
+                                   waitingFor: nil, since: now)
+        let source = PhoneLinkSnapshotBuilder.build(
+            snapshots: [provider], sessions: [provider.id: [session]], disconnected: [],
+            order: [], serverName: "Mac", serverVersion: "1", now: now
+        )
+        let snapshot = try JSONDecoder().decode(PhoneLinkSnapshot.self, from: JSONEncoder().encode(source))
+        let decoded = try XCTUnwrap(snapshot.providers.first)
+        XCTAssertEqual(decoded.tokenHistory?.days.count, 30)
+        XCTAssertEqual(decoded.tokenHistory?.days.last, .init(date: today, tokens: 120))
+        XCTAssertEqual(decoded.tokenHistory?.today, 120)
+        XCTAssertEqual(decoded.tokenHistory?.lifetime, 1_000)
+        XCTAssertEqual(decoded.windows.first?.group, "Limits")
+        XCTAssertEqual(decoded.windows.first?.detail, "Weekly reserve")
+        XCTAssertEqual(snapshot.sessions.first?.providerID, provider.id)
+    }
+
     func testSnapshotNilEncoding() throws {
         let snapshot = PhoneLinkSnapshot(
             server: PhoneLinkSnapshot.ServerInfo(name: "Test", version: "1.0", generatedAt: "now", demo: false),
@@ -536,6 +663,11 @@ final class PhoneLinkTests: XCTestCase {
 
     @MainActor
     private func makeServer(snapshot: Data = Data("{}".utf8)) async throws -> ServerContext {
+        try await makeServer(getSnapshot: { snapshot })
+    }
+
+    @MainActor
+    private func makeServer(getSnapshot: @escaping @Sendable () async -> Data?) async throws -> ServerContext {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let secrets = InMemoryPhoneLinkSecretStore()
         let registry = PhoneLinkRegistry(directory: directory, secretStore: secrets)
@@ -544,8 +676,8 @@ final class PhoneLinkTests: XCTestCase {
             pairing: pairing,
             registry: registry,
             hostProvider: { ["192.168.255.254"] },
-            getSnapshot: { snapshot },
-            refreshAndGetSnapshot: { snapshot }
+            getSnapshot: getSnapshot,
+            refreshAndGetSnapshot: getSnapshot
         )
         let port = try await server.start(port: 0)
         return ServerContext(

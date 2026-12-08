@@ -20,6 +20,7 @@ enum BusyIndicatorStyle: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    #if os(macOS)
     var title: String {
         switch self {
         case .arc: return L10n.t("Spinning arc")
@@ -35,6 +36,9 @@ enum BusyIndicatorStyle: String, CaseIterable, Identifiable {
             return L10n.t("A disc in the provider's brand colour breathes under its mark while an agent works, faster when requests are queued.")
         }
     }
+    #endif
+
+
 }
 
 private struct BusyIndicatorStyleKey: EnvironmentKey {

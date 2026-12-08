@@ -3011,11 +3011,15 @@ struct PhoneSettingsPane: View {
                     }
                 }
                 
+            }
+
+            Section {
                 Button(L10n.t("Connect a Phone…")) {
                     if !preferences.phoneLinkEnabled {
                         preferences.phoneLinkEnabled = true
                     }
-                    PhoneLinkWindowController.shared.show(pairing: pairing, registry: registry, port: preferences.phoneLinkPort, serverStatus: serverStatus)
+                    PhoneLinkWindowController.shared.show(pairing: pairing, registry: registry,
+                                                          port: preferences.phoneLinkPort, serverStatus: serverStatus)
                 }
                 .buttonStyle(SettingsButtonStyle(kind: .prominent))
                 .controlSize(.large)

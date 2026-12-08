@@ -1,172 +1,5 @@
 import SwiftUI
 
-/// The regular Liquid Glass material follows the desktop behind it. A dark
-/// system appearance is not a guarantee of a dark result: a light wallpaper
-/// can still make the card pale enough to erase secondary copy. Keep that
-/// adaptive material, but give reading surfaces a stable dark base in this
-/// one case.
-enum TooltipGlassContrast {
-    static func needsReadableDim(surfaceStyle: NotchSurfaceStyle,
-                                 colorScheme: ColorScheme,
-                                 reduceTransparency: Bool = false) -> Bool {
-        surfaceStyle.effective == .glass && colorScheme == .dark && !reduceTransparency
-    }
-
-    static func dim(surfaceStyle: NotchSurfaceStyle, colorScheme: ColorScheme,
-                    reduceTransparency: Bool = false) -> Color? {
-        switch surfaceStyle.effective {
-        case .darkGlass: return Palette.darkGlassTooltipDim
-        case .dock: return Palette.dockCardDim
-        case .glass, .solid: break
-        }
-        return needsReadableDim(surfaceStyle: surfaceStyle, colorScheme: colorScheme,
-                                reduceTransparency: reduceTransparency)
-            ? Palette.liquidGlassTooltipDim : nil
-    }
-
-    /// Every card that is dark glass rather than opaque black takes the
-    /// lighter secondary ink: its card is never as dark as the black the
-    /// frame's #808080 was sampled on. Reduce transparency paints these
-    /// surfaces solid, so it keeps the frame's ink.
-    static func secondaryInk(surfaceStyle: NotchSurfaceStyle, colorScheme: ColorScheme,
-                             reduceTransparency: Bool = false) -> Color {
-        guard !reduceTransparency else { return Palette.textSecondary }
-        switch surfaceStyle.effective {
-        case .darkGlass, .dock:
-            return Palette.readableTooltipTextSecondary
-        case .glass, .solid:
-            return needsReadableDim(surfaceStyle: surfaceStyle, colorScheme: colorScheme)
-                ? Palette.readableTooltipTextSecondary : Palette.textSecondary
-        }
-    }
-}
-
-/// The speech-bubble tail, its point aimed at the hovered cell.
-///
-/// Its shoulders leave the card tangent to the card's edge. That continuous
-/// tangent is what makes the two pieces read as one moulded silhouette rather
-/// than a triangle pasted onto a rounded rectangle.
-struct TooltipTail: Shape {
-    /// Which way the card sits relative to the notch — the tip points back the
-    /// other way, at the cell.
-    let direction: NotchEdge.TooltipDirection
-
-    func path(in rect: CGRect) -> Path {
-        // The tip and the two ends of the base opposite it. Each curve starts
-        // or finishes parallel to the card edge, rounding both joins while the
-        // point stays crisp and continues to land on the hovered ring.
-        let (tip, a, b, aShoulder, aTip, bTip, bShoulder):
-            (CGPoint, CGPoint, CGPoint, CGPoint, CGPoint, CGPoint, CGPoint)
-        switch direction {
-        case .leading:   // card on the left, tip to the right
-            tip = CGPoint(x: rect.maxX, y: rect.midY)
-            (a, b) = (CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.minX, y: rect.maxY))
-            aShoulder = CGPoint(x: rect.minX, y: rect.minY + rect.height * 0.25)
-            aTip = CGPoint(x: rect.maxX - rect.width * 0.42, y: rect.midY - rect.height * 0.12)
-            bTip = CGPoint(x: rect.maxX - rect.width * 0.42, y: rect.midY + rect.height * 0.12)
-            bShoulder = CGPoint(x: rect.minX, y: rect.maxY - rect.height * 0.25)
-        case .trailing:  // card on the right, tip to the left
-            tip = CGPoint(x: rect.minX, y: rect.midY)
-            (a, b) = (CGPoint(x: rect.maxX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.maxY))
-            aShoulder = CGPoint(x: rect.maxX, y: rect.minY + rect.height * 0.25)
-            aTip = CGPoint(x: rect.minX + rect.width * 0.42, y: rect.midY - rect.height * 0.12)
-            bTip = CGPoint(x: rect.minX + rect.width * 0.42, y: rect.midY + rect.height * 0.12)
-            bShoulder = CGPoint(x: rect.maxX, y: rect.maxY - rect.height * 0.25)
-        case .down:      // card below, tip upward
-            tip = CGPoint(x: rect.midX, y: rect.minY)
-            (a, b) = (CGPoint(x: rect.minX, y: rect.maxY), CGPoint(x: rect.maxX, y: rect.maxY))
-            aShoulder = CGPoint(x: rect.minX + rect.width * 0.25, y: rect.maxY)
-            aTip = CGPoint(x: rect.midX - rect.width * 0.12, y: rect.minY + rect.height * 0.42)
-            bTip = CGPoint(x: rect.midX + rect.width * 0.12, y: rect.minY + rect.height * 0.42)
-            bShoulder = CGPoint(x: rect.maxX - rect.width * 0.25, y: rect.maxY)
-        case .up:        // card above, tip downward
-            tip = CGPoint(x: rect.midX, y: rect.maxY)
-            (a, b) = (CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY))
-            aShoulder = CGPoint(x: rect.minX + rect.width * 0.25, y: rect.minY)
-            aTip = CGPoint(x: rect.midX - rect.width * 0.12, y: rect.maxY - rect.height * 0.42)
-            bTip = CGPoint(x: rect.midX + rect.width * 0.12, y: rect.maxY - rect.height * 0.42)
-            bShoulder = CGPoint(x: rect.maxX - rect.width * 0.25, y: rect.minY)
-        }
-
-        var path = Path()
-        path.move(to: a)
-        path.addCurve(to: tip, control1: aShoulder, control2: aTip)
-        path.addCurve(to: b, control1: bTip, control2: bShoulder)
-        path.closeSubpath()
-        return path
-    }
-
-    /// Long in the direction it points, wide across it.
-    static func size(for direction: NotchEdge.TooltipDirection) -> CGSize {
-        switch direction {
-        case .leading, .trailing:
-            return CGSize(width: NotchLayout.tailLength, height: NotchLayout.tailHeight)
-        case .up, .down:
-            return CGSize(width: NotchLayout.tailHeight, height: NotchLayout.tailLength)
-        }
-    }
-}
-
-/// The card and its tail as a single outline.
-///
-/// One glass shape, not two: separate ones each grow their own rim highlight
-/// and the seam shows where the tail leaves the card. Internal so the tests can
-/// measure the outline.
-struct TooltipSilhouette: Shape {
-    /// Which side of the notch the card is on, so the tail goes on the other one.
-    let direction: NotchEdge.TooltipDirection
-    /// The same nudge `TooltipShell` applies to the tail view, along the card's
-    /// own axis. The glass is masked by this outline, so a tail that has slid
-    /// along the card to stay on its cell would otherwise be left unpainted.
-    var tailOffset: CGFloat = 0
-
-    func path(in rect: CGRect) -> Path {
-        // The two pieces are placed out of `rect` exactly the way
-        // `TooltipShell.body` stacks them, so the outline keeps following the
-        // card while its height animates.
-        let tail = TooltipTail.size(for: direction)
-        let cardRect: CGRect
-        var tailRect: CGRect
-        switch direction {
-        case .leading:
-            cardRect = CGRect(x: rect.minX, y: rect.minY,
-                              width: rect.width - tail.width, height: rect.height)
-            tailRect = CGRect(x: cardRect.maxX, y: rect.midY - tail.height / 2,
-                              width: tail.width, height: tail.height)
-        case .trailing:
-            tailRect = CGRect(x: rect.minX, y: rect.midY - tail.height / 2,
-                              width: tail.width, height: tail.height)
-            cardRect = CGRect(x: rect.minX + tail.width, y: rect.minY,
-                              width: rect.width - tail.width, height: rect.height)
-        case .down:
-            tailRect = CGRect(x: rect.midX - tail.width / 2, y: rect.minY,
-                              width: tail.width, height: tail.height)
-            cardRect = CGRect(x: rect.minX, y: rect.minY + tail.height,
-                              width: rect.width, height: rect.height - tail.height)
-        case .up:
-            cardRect = CGRect(x: rect.minX, y: rect.minY,
-                              width: rect.width, height: rect.height - tail.height)
-            tailRect = CGRect(x: rect.midX - tail.width / 2, y: cardRect.maxY,
-                              width: tail.width, height: tail.height)
-        }
-        var clampedTailOffset = tailOffset
-        switch direction {
-        case .leading, .trailing:
-            let maxOffset = max(0, (cardRect.height / 2) - NotchLayout.cardCorner - (tail.height / 2))
-            clampedTailOffset = min(max(tailOffset, -maxOffset), maxOffset)
-            tailRect.origin.y += clampedTailOffset
-        case .up, .down:
-            let maxOffset = max(0, (cardRect.width / 2) - NotchLayout.cardCorner - (tail.width / 2))
-            clampedTailOffset = min(max(tailOffset, -maxOffset), maxOffset)
-            tailRect.origin.x += clampedTailOffset
-        }
-
-        return RoundedRectangle(cornerRadius: NotchLayout.cardCorner, style: .circular)
-            .path(in: cardRect)
-            .union(TooltipTail(direction: direction).path(in: tailRect))
-    }
-}
-
 /// The card chrome every tooltip shares: fixed width, the frame's padding and
 /// corner, and the tail welded on so there is no seam between them.
 private struct TooltipShell<Content: View>: View {
@@ -291,189 +124,7 @@ private struct TooltipShell<Content: View>: View {
     }
 }
 
-private struct TooltipHeader<Mark: View>: View {
-    let title: String
-    /// The account's named tier, when the provider publishes one.
-    var subtitle: String?
-    /// Sits on the header's own line, so saying when a reading was taken costs
-    /// the card no extra height.
-    var note: String?
-    /// A control belonging to the surface rather than to the provider, put at
-    /// the end of the header line. The notch has none — its card is a tooltip,
-    /// and nothing in it is clickable — so this is nil there and the header is
-    /// exactly what it always was.
-    var accessory: AnyView?
-    @ViewBuilder let mark: Mark
-    @Environment(\.tooltipSecondaryInk) private var secondaryInk
-    @Environment(\.typographyScale) private var typographyScale
-
-    var body: some View {
-        HStack(alignment: .center, spacing: NotchLayout.headerGap) {
-            mark
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 0) {
-                    Text(title)
-                        .font(Typography.cardTitle(scale: typographyScale))
-                        .foregroundStyle(Palette.textPrimary)
-                        // The title names the model; a long note yields before it does.
-                        .layoutPriority(1)
-                    if let note {
-                        Spacer(minLength: Design.px(20))
-                        Text(note)
-                            .font(Typography.cardBody(scale: typographyScale))
-                            .foregroundStyle(secondaryInk)
-                            .lineLimit(1)
-                    }
-                    // On the title's own line rather than centred on the
-                    // whole block, so a provider that names a tier under its
-                    // title puts the accessory exactly where one that does
-                    // not puts it.
-                    if let accessory {
-                        Spacer(minLength: Design.px(20))
-                        accessory
-                    }
-                }
-                if let subtitle {
-                    Text(subtitle)
-                        .font(Typography.cardBody(scale: typographyScale))
-                        .foregroundStyle(secondaryInk)
-                        .lineLimit(1)
-                }
-            }
-        }
-    }
-}
-
-/// A label on the left and a quieter value on the right — the row shape the
-/// design frame uses throughout.
-struct SplitRow<Accessory: View>: View {
-    let leading: String
-    let trailing: String
-    var leadingColor: Color = Palette.textPrimary
-    var trailingColor: Color? = nil
-    /// Sits immediately before the trailing text, inside the same group, so it
-    /// travels with the word instead of drifting to the middle of the row.
-    @ViewBuilder var accessory: () -> Accessory
-    @Environment(\.tooltipSecondaryInk) private var secondaryInk
-    @Environment(\.typographyScale) private var typographyScale
-
-    var body: some View {
-        HStack(spacing: NotchLayout.splitRowGap) {
-            Text(leading).foregroundStyle(leadingColor)
-            Spacer(minLength: 0)
-            HStack(spacing: NotchLayout.statusDotGap) {
-                accessory()
-                Text(trailing).foregroundStyle(trailingColor ?? secondaryInk)
-            }
-        }
-        .font(Typography.cardBody(scale: typographyScale))
-        .lineLimit(1)
-    }
-}
-
-extension SplitRow where Accessory == EmptyView {
-    init(leading: String,
-         trailing: String,
-         leadingColor: Color = Palette.textPrimary,
-         trailingColor: Color? = nil) {
-        self.init(leading: leading, trailing: trailing,
-                  leadingColor: leadingColor, trailingColor: trailingColor,
-                  accessory: { EmptyView() })
-    }
-}
-
-/// The ring beside a session's status.
-///
-/// Turning while the agent is working, still when it is not — so the row says
-/// what is happening before the word is read.
-private struct StatusRing: View {
-    let state: AgentSession.State
-    let color: Color
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// One turn, in seconds. Slow enough to read as deliberate rather than as
-    /// something struggling.
-    private static let period: Double = 1.4
-
-    var body: some View {
-        Group {
-            switch state {
-            case .busy:
-                if reduceMotion {
-                    // Still, but still three-quarters: the gap alone says
-                    // "in progress" without anything moving.
-                    ring(trim: 0.75)
-                } else {
-                    // A timeline rather than `repeatForever`. An endless
-                    // animation has to be cancelled to stop, and setting the
-                    // value it is already heading towards does not cancel it —
-                    // which is exactly how the refresh ring here once span for
-                    // ever. Derived from the clock, it simply stops being drawn.
-                    TimelineView(.animation) { context in
-                        ring(trim: 0.75)
-                            .rotationEffect(.degrees(angle(at: context.date)))
-                    }
-                }
-            case .waiting, .success:
-                // Half a ring, held still: blocked, not progressing. (Or a full ring for success).
-                // Wait, if we want success to be a full ring, we can use 1.0 trim for success.
-                ring(trim: state == .success ? 1.0 : 0.5)
-            case .idle:
-                ring(trim: 1)
-            }
-        }
-        .frame(width: NotchLayout.statusDot, height: NotchLayout.statusDot)
-    }
-
-    private func ring(trim: CGFloat) -> some View {
-        Circle()
-            .trim(from: 0, to: trim)
-            .stroke(color,
-                    style: StrokeStyle(lineWidth: NotchLayout.statusDotStroke, lineCap: .round))
-            // Start the gap at the top, where the eye lands first.
-            .rotationEffect(.degrees(-90))
-    }
-
-    private func angle(at date: Date) -> Double {
-        let turns = date.timeIntervalSinceReferenceDate / Self.period
-        return turns.truncatingRemainder(dividingBy: 1) * 360
-    }
-}
-
 // MARK: - Providers
-
-/// The tick's leading edge for a 0...1 position along a track, kept on the
-/// track: at either end the tick stops against the edge instead of hanging
-/// halfway off it. Internal so the tests can pin the ends.
-func paceMarkerX(position: Double, trackWidth: CGFloat, markerWidth: CGFloat) -> CGFloat {
-    min(max(CGFloat(position) * trackWidth - markerWidth / 2, 0),
-        max(trackWidth - markerWidth, 0))
-}
-
-/// The tick on a window's bar marking the share of the cycle elapsed — where
-/// the fill *should* be, so a glance says whether the burn is ahead of the
-/// clock or behind it. Taller than the bar, so its ends land on the card's
-/// own background, and edged (see `PaceTick`) for the part over the fill.
-/// Drawn as an overlay on the bar rather than inside it: inside the bar's
-/// `ZStack` it set the stack's height, and the bar grew to the tick's height
-/// instead of the tick sticking out of the bar.
-/// Hidden from VoiceOver: the pace line below the bar already says it in words.
-private struct PaceMarker: View {
-    /// 0...1 from the leading edge, on the bar's own terms — see
-    /// `LimitWindow.paceMarkerFraction`.
-    let position: Double
-    let trackWidth: CGFloat
-    private var width: CGFloat { Design.px(2) }
-
-    var body: some View {
-        // Whole points, so it overhangs the bar evenly above and below: 2pt
-        // each side, so the ends clear the bar's edge as well as the bar.
-        PaceTick(width: width, length: (NotchLayout.barHeight + Design.px(11)).rounded())
-            .offset(x: paceMarkerX(position: position, trackWidth: trackWidth, markerWidth: width))
-            .accessibilityHidden(true)
-    }
-}
 
 /// One metered window: label and reset copy on a line, a track bar, then the
 /// percentage burned — or what is left, when the notch is set that way.
@@ -509,11 +160,6 @@ private struct LimitWindowRow: View {
         return UsageBand.rampColor(for: window.usedFraction ?? 0, watchLimit: watchLimit, accent: accentColor)
     }
     private var trackWidth: CGFloat { detailWidth - inset }
-    private var fillWidth: CGFloat {
-        let fraction = CGFloat(min(max(Percent.metered(window.usedFraction ?? 0,
-                                                       showingRemaining: showsRemaining), 0), 1))
-        return max(NotchLayout.barHeight, trackWidth * fraction)
-    }
 
     private var paceText: Text {
         guard showsUsagePace, let pace = window.usagePace(now: now) else {
@@ -546,33 +192,12 @@ private struct LimitWindowRow: View {
         } else if isCountRow {
             SplitRow(leading: window.label, trailing: window.detail ?? window.usedText ?? "\(window.used ?? 0)")
         } else {
-            VStack(alignment: .leading, spacing: 0) {
-                SplitRow(leading: window.label, trailing: resetText)
-
-                // No bar without a denominator — an empty track would read as "none
-                // used", which is not what "we do not know the limit" means.
-                if window.usedFraction != nil {
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Palette.barTrack)
-                        Capsule().fill(barColor).frame(width: fillWidth)
-                    }
-                    .frame(width: trackWidth, height: NotchLayout.barHeight)
-                    .overlay(alignment: .leading) {
-                        if showsUsagePace,
-                           let marker = window.paceMarkerFraction(now: now, showingRemaining: showsRemaining) {
-                            PaceMarker(position: marker, trackWidth: trackWidth)
-                        }
-                    }
-                    .padding(.top, NotchLayout.labelToBar)
-                }
-
-                Text("\(window.usedFraction == nil ? "" : fidelity.qualifier)\(window.detail ?? window.summary(showingRemaining: showsRemaining))\(paceText)")
-                    .font(Typography.cardBody(scale: typographyScale))
-                    .foregroundStyle(Palette.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .padding(.top, NotchLayout.barToUsed)
-            }
+            MeteredLimitRow(label: window.label, reset: resetText,
+                            summary: Text("\(window.usedFraction == nil ? "" : fidelity.qualifier)\(window.detail ?? window.summary(showingRemaining: showsRemaining))\(paceText)"),
+                            progress: window.usedFraction.map { Percent.metered($0, showingRemaining: showsRemaining) },
+                            barColor: barColor,
+                            marker: showsUsagePace ? window.paceMarkerFraction(now: now, showingRemaining: showsRemaining) : nil)
+                .frame(width: trackWidth, alignment: .leading)
         }
     }
 }
@@ -888,41 +513,6 @@ private struct RuntimeModelDetails: View {
     }
 }
 
-enum UsageFormat {
-    static func tokens(_ value: Int?) -> String {
-        guard let value else { return "—" }
-        switch value {
-        case 1_000_000_000...:
-            return String(format: "%.2fB", locale: Locale(identifier: "en_US_POSIX"),
-                          Double(value) / 1_000_000_000)
-        case 1_000_000...:
-            return String(format: "%.1fM", locale: Locale(identifier: "en_US_POSIX"),
-                          Double(value) / 1_000_000)
-        case 1_000...:
-            return String(format: "%.0fK", locale: Locale(identifier: "en_US_POSIX"),
-                          Double(value) / 1_000)
-        default:
-            return "\(value)"
-        }
-    }
-
-    static func duration(seconds: Double?) -> String {
-        guard let seconds, seconds.isFinite, seconds > 0 else { return "—" }
-        let minutes = max(1, Int((seconds / 60).rounded()))
-        let hours = minutes / 60
-        let remainder = minutes % 60
-        if hours > 0 {
-            return remainder == 0 ? "\(hours)h" : "\(hours)h \(remainder)m"
-        }
-        return "\(minutes)m"
-    }
-
-    static func days(_ value: Int?) -> String {
-        guard let value else { return "—" }
-        return "\(value)d"
-    }
-}
-
 private struct CodexMetric: Identifiable {
     let id: String
     let value: String
@@ -955,109 +545,6 @@ private struct CodexMetricList: View {
             }
         }
         .frame(height: NotchLayout.codexMetricHeight)
-    }
-}
-
-private struct CodexDailyUsageChart: View {
-    let buckets: [CodexTokenUsage.DailyBucket]
-    let maximum: Int
-    @Environment(\.tooltipSecondaryInk) private var secondaryInk
-
-    var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .bottomLeading) {
-                Rectangle()
-                    .fill(Palette.ringTrack)
-                    .frame(height: NotchLayout.hairline)
-
-                HStack(alignment: .bottom, spacing: Design.px(4)) {
-                    ForEach(buckets) { bucket in
-                        RoundedRectangle(cornerRadius: Design.px(3), style: .continuous)
-                            .fill(secondaryInk)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: proxy.size.height
-                                   * CGFloat(bucket.tokens) / CGFloat(maximum))
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            }
-        }
-        .frame(height: NotchLayout.codexChartHeight)
-        .clipped()
-    }
-}
-
-/// Unused rate-limit resets on this account.
-private struct UsageResetCreditsSection: View {
-    let credits: UsageResetCredits
-    let now: Date
-    @Environment(\.tooltipSecondaryInk) private var secondaryInk
-    @Environment(\.typographyScale) private var typographyScale
-
-    private var countText: String {
-        switch credits.availableCount {
-        case 0: return L10n.t("No unused resets")
-        case 1: return L10n.t("1 unused reset")
-        case let n: return L10n.t("\(n) unused resets")
-        }
-    }
-
-    private var observedCountText: String {
-        guard let checkedAt = credits.checkedAt else { return countText }
-        return L10n.t("\(countText) · \(ElapsedCopy.ago(since: checkedAt, now: now))")
-    }
-
-    private var expiryText: String? {
-        guard credits.availableCount > 0, let date = credits.nextExpiry, date > now else {
-            return nil
-        }
-        let stamp = Self.stamp(for: date, now: now)
-        return credits.availableCount > 1
-            ? L10n.t("Next expires \(stamp)")
-            : L10n.t("Expires \(stamp)")
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Rectangle()
-                .fill(Palette.ringTrack)
-                .frame(height: NotchLayout.hairline)
-                .padding(.top, NotchLayout.codexUsageTop)
-
-            VStack(alignment: .leading, spacing: 0) {
-                Text(credits.checkedAt == nil
-                     ? L10n.t("Unused resets") : L10n.t("Unused resets (cached)"))
-                    .font(Typography.cardBody(scale: typographyScale))
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Palette.textPrimary)
-                    .padding(.top, NotchLayout.blockSpacing)
-
-                Text(observedCountText)
-                    .font(Typography.cardBody(scale: typographyScale))
-                    .foregroundStyle(Palette.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .padding(.top, NotchLayout.codexUsageRowGap)
-
-                if let expiryText {
-                    Text(expiryText)
-                        .font(Typography.cardBody(scale: typographyScale))
-                        .foregroundStyle(secondaryInk)
-                        .lineLimit(1)
-                        .padding(.top, NotchLayout.codexUsageRowGap)
-                }
-            }
-            .frame(height: NotchLayout.codexResetCreditsHeight, alignment: .top)
-        }
-    }
-
-    /// Same date templates `ResetCopy` uses past the hour, so this line and
-    /// the quota rows agree on what "soon" looks like.
-    private static func stamp(for date: Date, now: Date, calendar: Calendar = .current) -> String {
-        let template = ResetCopy.daysApart(from: now, to: date, calendar: calendar) >= 7
-            ? "MMM d" : "E j:mm"
-        return ResetCopy.formatter(template: template, calendar: calendar,
-                                   locale: L10n.locale).string(from: date)
     }
 }
 
@@ -1115,7 +602,7 @@ private struct CodexUsageSection: View {
             SplitRow(leading: L10n.t("30-day tokens"),
                      trailing: UsageFormat.tokens(usage.usageInLast30Days(now: now)))
                 .padding(.top, NotchLayout.codexUsageRowGap)
-            CodexDailyUsageChart(buckets: buckets, maximum: maximum)
+            CodexDailyUsageChart(buckets: buckets, maximum: maximum, tokens: \.tokens)
                 .padding(.top, NotchLayout.codexChartTop)
         }
     }
@@ -1326,7 +813,8 @@ struct ProviderDetailContent: View {
                                   headerAccessory: headerAccessory)
             if showsExtendedDetail {
                 if let resetCredits = snapshot.availableResetCredits(at: now) {
-                    UsageResetCreditsSection(credits: resetCredits, now: now)
+                    UsageResetCreditsSection(availableCount: resetCredits.availableCount, nextExpiry: resetCredits.nextExpiry,
+                                            checkedAt: resetCredits.checkedAt, now: now)
                 }
                 if let tokenUsage = snapshot.tokenUsage {
                     CodexUsageSection(usage: tokenUsage, now: now)
