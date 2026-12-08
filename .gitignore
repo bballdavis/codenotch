@@ -22,3 +22,7 @@ xcuserdata/
 
 # Written by Scripts/local-signing.sh from the keychain on each machine.
 Config/Signing.local.xcconfig
+
+# Local agent and tooling state.
+.claude/
+.code-review-graph/

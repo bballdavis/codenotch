@@ -14,29 +14,31 @@ case "$mode" in
 esac
 
 cd "$(git rev-parse --show-toplevel)"
+# The fork branch upstream merges into. Work lands on dev; main only takes releases.
+base=${SYNC_BASE:-dev}
 if ! git remote get-url upstream >/dev/null 2>&1; then
     printf 'Add the upstream remote first: git remote add upstream https://github.com/vinzdg/codenotch.git\n' >&2
     exit 1
 fi
 
-git fetch --quiet origin refs/heads/main:refs/remotes/origin/main
+git fetch --quiet origin refs/heads/$base:refs/remotes/origin/$base
 git fetch --quiet upstream refs/heads/main:refs/remotes/upstream/main
 
-fork=$(git rev-parse refs/remotes/origin/main)
+fork=$(git rev-parse refs/remotes/origin/$base)
 upstream=$(git rev-parse refs/remotes/upstream/main)
 if ! git merge-base --is-ancestor "$upstream" "$fork" && [[ $(git rev-parse --is-shallow-repository) == true ]]; then
-    git fetch --quiet --unshallow origin refs/heads/main:refs/remotes/origin/main
+    git fetch --quiet --unshallow origin refs/heads/$base:refs/remotes/origin/$base
     git fetch --quiet upstream refs/heads/main:refs/remotes/upstream/main
-    fork=$(git rev-parse refs/remotes/origin/main)
+    fork=$(git rev-parse refs/remotes/origin/$base)
     upstream=$(git rev-parse refs/remotes/upstream/main)
 fi
 
 if git merge-base --is-ancestor "$upstream" "$fork"; then
-    printf 'origin/main already includes upstream/main (%s).\n' "$upstream"
+    printf 'origin/%s already includes upstream/main (%s).\n' "$base" "$upstream"
     exit 0
 fi
 if ! git merge-base "$fork" "$upstream" >/dev/null; then
-    printf 'No common ancestor found for origin/main and upstream/main. Check the remotes.\n' >&2
+    printf 'No common ancestor found for origin/'"$base"' and upstream/main. Check the remotes.\n' >&2
     exit 1
 fi
 

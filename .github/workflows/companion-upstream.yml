@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: main
+          ref: dev
           fetch-depth: 0
           persist-credentials: false
       - name: Check upstream
@@ -42,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: main
+          ref: dev
           fetch-depth: 0
       - name: Open or reuse sync PR
         env:
@@ -55,7 +55,7 @@ jobs:
           Scripts/sync-upstream.sh prepare "$candidate"
           test -d "$candidate" || exit 0
           branch=$(git -C "$candidate" branch --show-current)
-          existing=$(gh pr list --state open --head "$branch" --base main --json url --jq '.[0].url // empty')
+          existing=$(gh pr list --state open --head "$branch" --base dev --json url --jq '.[0].url // empty')
           if [[ -n "$existing" ]]; then
             printf 'Existing PR %s\n' "$existing" >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -70,4 +70,4 @@ jobs:
           Review the desktop compatibility changes and run the companion checks.
           Use a merge commit to retain the upstream ancestry.
           BODY
-          gh pr create --base main --head "$branch" --title 'Sync upstream Codenotch' --body-file "$RUNNER_TEMP/companion-sync-pr.md" >> "$GITHUB_STEP_SUMMARY"
+          gh pr create --base dev --head "$branch" --title 'Sync upstream Codenotch' --body-file "$RUNNER_TEMP/companion-sync-pr.md" >> "$GITHUB_STEP_SUMMARY"
