@@ -1,5 +1,7 @@
-import AppKit
 import SwiftUI
+
+#if os(macOS)
+import AppKit
 
 /// The user-selected colour for positive usage and active work indicators.
 ///
@@ -53,8 +55,14 @@ enum AccentColorChoice: String, CaseIterable, Identifiable {
     }
 }
 
+#endif
+
 private struct CodenotchAccentColorKey: EnvironmentKey {
+    #if os(macOS)
     static let defaultValue = Color(nsColor: .controlAccentColor)
+    #else
+    static let defaultValue = Palette.ample
+    #endif
 }
 
 extension EnvironmentValues {

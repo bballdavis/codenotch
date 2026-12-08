@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import ServiceManagement
@@ -1682,5 +1683,34 @@ final class Preferences: ObservableObject {
             launchAtLoginProblem = L10n.t("macOS refused this — try moving Codenotch to /Applications.")
             launchAtLogin = Self.isRegisteredForLogin
         }
+    }
+}
+
+
+extension Preferences {
+    var phoneLinkRingSettings: PhoneLinkRingSettings {
+        let accent: UInt32?
+        if accentColor == .system,
+           let color = NSColor.controlAccentColor.usingColorSpace(.sRGB) {
+            let red = UInt32((color.redComponent * 255).rounded())
+            let green = UInt32((color.greenComponent * 255).rounded())
+            let blue = UInt32((color.blueComponent * 255).rounded())
+            accent = (red << 16) | (green << 8) | blue
+        } else {
+            accent = UInt32(accentColor.rawValue, radix: 16)
+        }
+        return PhoneLinkRingSettings(showsRemaining: showsRemainingInNotch,
+                                     showsReading: showsNotchReadings,
+                                     showsWeeklyReading: weeklyReading,
+                                     weeklyRing: weeklyRing.rawValue,
+                                     weeklyRingDashed: weeklyRingDashed,
+                                     shutRingsWhenSpent: shutRingsWhenSpent,
+                                     watchLimit: watchLimit,
+                                     criticalLimit: criticalLimit,
+                                     colorTransitionStyle: colorTransitionStyle.rawValue,
+                                     accentColor: accent,
+                                     busyIndicatorStyle: busyIndicatorStyle.rawValue,
+                                     surfaceStyle: notchSurfaceStyle.rawValue,
+                                     resetTimeFormat: resetTimeFormat.rawValue)
     }
 }

@@ -62,3 +62,14 @@ enum Typography {
     static let cardTitle = cardTitle(scale: 1.0)
     static let cardBody = cardBody(scale: 1.0)
 }
+
+private struct TypographyScaleKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 1.0
+}
+
+extension EnvironmentValues {
+    var typographyScale: CGFloat {
+        get { self[TypographyScaleKey.self] }
+        set { self[TypographyScaleKey.self] = newValue }
+    }
+}

@@ -54,6 +54,7 @@ enum NotchEdge: String, CaseIterable, Identifiable {
         isVertical ? CGPoint(x: 0, y: 1) : CGPoint(x: 1, y: 0)
     }
 
+    #if os(macOS)
     var title: String {
         switch self {
         case .right:  return L10n.t("Right")
@@ -75,4 +76,5 @@ enum NotchEdge: String, CaseIterable, Identifiable {
             return L10n.t("Attached to the bottom screen edge. Option-drag to move left or right.")
         }
     }
+    #endif
 }

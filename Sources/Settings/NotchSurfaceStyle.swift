@@ -22,7 +22,7 @@ enum NotchSurfaceStyle: String, CaseIterable, Identifiable {
     /// with nothing behind it to blur, so a `.regular` material there would
     /// come out as a flat grey rectangle rather than as translucency.
     static var glassAvailable: Bool {
-        if #available(macOS 26.0, *) { return true } else { return false }
+        if #available(macOS 26.0, iOS 26.0, *) { return true } else { return false }
     }
 
     /// The style that actually gets painted, which is the chosen one only where
@@ -73,7 +73,7 @@ enum NotchSurfaceStyle: String, CaseIterable, Identifiable {
     /// clear card laid over a terminal let the text behind it through. The
     /// tooltip and cards have to be read, so they take the frosted variant
     /// over `Palette.dockCardDim`, and only the slab (`slabGlass`) is clear.
-    @available(macOS 26.0, *)
+    @available(macOS 26.0, iOS 26.0, *)
     var glass: Glass {
         switch effective {
         case .darkGlass: return .clear
@@ -85,7 +85,7 @@ enum NotchSurfaceStyle: String, CaseIterable, Identifiable {
     /// of ours beneath it, darkened by a tint. The note on `glass` that a tint
     /// cannot darken is about adaptive `.regular`; on `.clear` a black tint
     /// does, as the spike showed side by side.
-    @available(macOS 26.0, *)
+    @available(macOS 26.0, iOS 26.0, *)
     var slabGlass: Glass {
         .clear.tint(Palette.dockGlassTint)
     }
@@ -104,6 +104,7 @@ enum NotchSurfaceStyle: String, CaseIterable, Identifiable {
         }
     }
 
+    #if os(macOS)
     var title: String {
         switch self {
         case .glass: return L10n.t("Liquid Glass")
@@ -147,6 +148,7 @@ enum NotchSurfaceStyle: String, CaseIterable, Identifiable {
     func panelAppearance(reduceTransparency: Bool) -> NSAppearance? {
         effective == .glass && !reduceTransparency ? nil : NSAppearance(named: .darkAqua)
     }
+    #endif
 }
 
 private struct NotchSurfaceStyleKey: EnvironmentKey {

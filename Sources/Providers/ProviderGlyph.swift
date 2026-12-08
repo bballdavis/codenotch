@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /// Which mark a provider cell draws.
 enum ProviderGlyph: String, Codable, Equatable {
@@ -202,9 +205,11 @@ struct ProviderGlyphView: View {
     let glyph: ProviderGlyph
     var customIconFilename: String? = nil
     var size: CGFloat = Design.px(46)
+    var customIconData: Data? = nil
 
     var body: some View {
         Group {
+            #if os(macOS)
             if let customIconFilename,
                let image = CustomIconStore.loadIcon(filename: customIconFilename) {
                 Image(nsImage: image)
@@ -219,6 +224,21 @@ struct ProviderGlyphView: View {
                 GlyphShape(outline: glyph.outline)
                     .fill(style: FillStyle(eoFill: true))
             }
+            #else
+            if let customIconData, let image = UIImage(data: customIconData) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+            } else if let image = UIImage(named: glyph.assetName) {
+                Image(uiImage: image)
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+            } else {
+                GlyphShape(outline: glyph.outline)
+                    .fill(style: FillStyle(eoFill: true))
+            }
+            #endif
         }
         // Scaled inside a frame of the fixed size, so the *layout* stays on a
         // single grid — every row still reserves the same width — while the ink

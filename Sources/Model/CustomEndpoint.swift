@@ -1,6 +1,8 @@
 import AppKit
 import Foundation
+import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 
 public enum CustomEndpointHealth: String, Codable, Equatable, Sendable {
     case online
@@ -533,6 +535,38 @@ public enum CustomIconStore {
     public static func loadIcon(filename: String) -> NSImage? {
         let fileURL = customIconsDirectory.appendingPathComponent(filename)
         return NSImage(contentsOf: fileURL)
+    }
+
+    /// Thumbnails already made, by file and modification date. A phone
+    /// following the Mac's readings rebuilds the snapshot twice a second.
+    private static let phoneThumbnails = NSCache<NSString, NSData>()
+
+    /// Phone Link needs the displayed icon at ring scale, without the original image file.
+    static func phoneThumbnail(filename: String) -> Data? {
+        let directory = customIconsDirectory.resolvingSymlinksInPath()
+        let url = directory.appendingPathComponent(filename).resolvingSymlinksInPath()
+        guard url.deletingLastPathComponent().path == directory.path, url.pathExtension == "png" else { return nil }
+        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        let key = "\(url.path)|\(modified?.timeIntervalSinceReferenceDate ?? 0)" as NSString
+        if let cached = phoneThumbnails.object(forKey: key) { return cached as Data }
+        guard let thumbnail = makePhoneThumbnail(url) else { return nil }
+        phoneThumbnails.setObject(thumbnail as NSData, forKey: key)
+        return thumbnail
+    }
+
+    private static func makePhoneThumbnail(_ url: URL) -> Data? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 64
+              ] as CFDictionary) else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
+            return nil
+        }
+        CGImageDestinationAddImage(destination, thumbnail, nil)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 
     public static func deleteIcon(filename: String) {
