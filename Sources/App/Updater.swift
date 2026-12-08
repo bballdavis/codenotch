@@ -68,23 +68,29 @@ final class Updater: NSObject, ObservableObject, SPUUpdaterDelegate {
     /// Mirrors the preference, so switching it off really does stop the checks
     /// rather than only hiding them. Never downloads unasked: what is found is
     /// offered in the notch first.
+    private var hasFeed: Bool {
+        guard let feed = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String,
+              !feed.isEmpty else { return false }
+        return true
+    }
+
     var automatic: Bool {
-        get { sparkle.automaticallyChecksForUpdates }
-        set { sparkle.automaticallyChecksForUpdates = newValue }
+        get { hasFeed && sparkle.automaticallyChecksForUpdates }
+        set { if hasFeed { sparkle.automaticallyChecksForUpdates = newValue } }
     }
 
     var currentVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
     }
 
-    var lastChecked: Date? { sparkle.lastUpdateCheckDate }
+    var lastChecked: Date? { hasFeed ? sparkle.lastUpdateCheckDate : nil }
 
     /// Starts the scheduled checks, and checks now — so an update out since it
     /// last ran is offered as it launches. Deliberately not in `init`: the
     /// updater is lazy so that `self` exists before it is handed over as the
     /// delegate.
     func start() {
-        guard !started else { return }
+        guard hasFeed, !started else { return }
         started = true
         sparkle.automaticallyDownloadsUpdates = false
         do {
@@ -218,6 +224,10 @@ final class Updater: NSObject, ObservableObject, SPUUpdaterDelegate {
     /// This one *does* show UI — it was asked for, so silence would read as a
     /// broken button.
     func checkNow() {
+        guard hasFeed else {
+            outcome = .failed("This build is updated by rebuilding the CodeNotchLive fork.")
+            return
+        }
         start()
         outcome = .checking
         sparkle.checkForUpdates()

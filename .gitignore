@@ -13,3 +13,16 @@ xcuserdata/
 .forgeguard/
 .playwright-mcp/
 /plans/
+
+# Local settings: LAN addresses, Apple team IDs, tokens. Copy the matching
+# .env.example and keep the real values only on this machine.
+.env
+.env.*
+!.env.example
+
+# Written by Scripts/local-signing.sh from the keychain on each machine.
+Config/Signing.local.xcconfig
+
+# Local agent and tooling state.
+.claude/
+.code-review-graph/

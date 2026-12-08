@@ -1,0 +1,132 @@
+name: CodeNotchLive
+options:
+  preGenCommand: ../Scripts/local-signing.sh
+  deploymentTarget:
+    iOS: "17.0"
+# The signing team comes from Config/Signing.local.xcconfig, which
+# Scripts/local-signing.sh writes before generating, and which Xcode reads when
+# it builds, so regenerating this project does not lose it.
+configFiles:
+  Debug: ../Config/Signing.xcconfig
+  Release: ../Config/Signing.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    # The App Group the app and the Live Activity share for the key that opens
+    # sealed relay pushes. The widget can't reach the Keychain.
+    CODENOTCH_APP_GROUP: group.com.bballdavis.codenotchlive
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  CodeNotchLive:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes: ["Simulator.entitlements", "Device.entitlements"]
+      - Shared
+      - ../Sources/PhoneLink/PhoneLinkCrypto.swift
+      - &ringSettings ../Sources/PhoneLink/PhoneLinkRingSettings.swift
+      - &snapshot ../Sources/PhoneLink/PhoneLinkSnapshot.swift
+      - &percent ../Sources/Model/Percent.swift
+      - &palette ../Sources/DesignSystem/Palette.swift
+      - &design ../Sources/DesignSystem/Design.swift
+      - &glyph ../Sources/Providers/ProviderGlyph.swift
+      - &outline ../Sources/Providers/GlyphOutline.swift
+      - &band ../Sources/Model/UsageBand.swift
+      - &arc ../Sources/Features/UsageRingArc.swift
+      - &assets ../Sources/Assets.xcassets
+      - &sharedProviderRing ../Sources/Features/ProviderRing.swift
+      - &sharedBusyWave ../Sources/Features/BusyWave.swift
+      - &sharedNotchMotion ../Sources/Notch/NotchMotion.swift
+      - &sharedNotchLayout ../Sources/Notch/NotchLayout.swift
+      - &sharedNotchEdge ../Sources/Notch/NotchEdge.swift
+      - &sideNotchShape ../Sources/Notch/SideNotchShape.swift
+      - ../Sources/Notch/NotchSurface.swift
+      - &sharedTypography ../Sources/DesignSystem/Typography.swift
+      - &sharedActivitySummary ../Sources/Sessions/ActivitySummary.swift
+      - &sharedAgentSession ../Sources/Sessions/AgentSession.swift
+      - &sharedAccentColor ../Sources/Settings/AccentColor.swift
+      - &sharedBusyIndicatorStyle ../Sources/Settings/BusyIndicatorStyle.swift
+      - &sharedColorTransitionStyle ../Sources/Settings/ColorTransitionStyle.swift
+      - &sharedWeeklyRing ../Sources/Settings/WeeklyRing.swift
+      - ../Sources/Settings/NotchSurfaceStyle.swift
+      - ../Sources/Settings/AppLanguage.swift
+      - ../Sources/Features/UsageCardComponents.swift
+      - ../Sources/Features/TooltipTail.swift
+      - ../Sources/Model/ResetCopy.swift
+      - ../Sources/Model/ElapsedCopy.swift
+      - ../Sources/L10n.swift
+      - ../Sources/Localizable.xcstrings
+    dependencies:
+      - target: CodeNotchLiveActivity
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bballdavis.codenotchlive
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": App/Simulator.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": App/Device.entitlements
+        INFOPLIST_FILE: App/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        # Full-bleed art for iOS's own mask; the Mac's AppIcon keeps its padding.
+        ASSETCATALOG_COMPILER_APPICON_NAME: PhoneAppIcon
+  CodeNotchLiveActivity:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+        excludes: ["Simulator.entitlements", "Device.entitlements"]
+      - Shared
+      - *ringSettings
+      - *snapshot
+      - *percent
+      - *palette
+      - *design
+      - *glyph
+      - *outline
+      - *band
+      - *arc
+      - *assets
+      - *sharedProviderRing
+      - *sharedBusyWave
+      - *sharedNotchMotion
+      - *sharedNotchLayout
+      - *sharedNotchEdge
+      - *sideNotchShape
+      - *sharedTypography
+      - *sharedActivitySummary
+      - *sharedAgentSession
+      - *sharedAccentColor
+      - *sharedBusyIndicatorStyle
+      - *sharedColorTransitionStyle
+      - *sharedWeeklyRing
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bballdavis.codenotchlive.activity
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": Widget/Simulator.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": Widget/Device.entitlements
+        INFOPLIST_FILE: Widget/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1"
+  CodeNotchLiveTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+    dependencies:
+      - target: CodeNotchLive
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bballdavis.codenotchlive.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  CodeNotchLive:
+    build:
+      targets:
+        CodeNotchLive: all
+    test:
+      targets:
+        - CodeNotchLiveTests

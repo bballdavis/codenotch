@@ -15,6 +15,7 @@ enum ColorTransitionStyle: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    #if os(macOS)
     var title: String {
         switch self {
         case .hardStep: return L10n.t("Hard step")
@@ -30,6 +31,9 @@ enum ColorTransitionStyle: String, CaseIterable, Identifiable {
             return L10n.t("The colour blends continuously from ample to critical across the full range, turning yellow at the watch limit below.")
         }
     }
+    #endif
+
+
 }
 
 private struct ColorTransitionStyleKey: EnvironmentKey {

@@ -20,6 +20,7 @@ final class CostModel: ObservableObject {
     }
 
     @Published private(set) var rows: [ProjectCost] = []
+    private(set) var rowsPeriod: String?
     /// Tokens per day and the summary the card's chart reads, from the
     /// transcripts; Codex brings its own from the server.
     @Published private(set) var tokenUsage: CodexTokenUsage?
@@ -132,6 +133,7 @@ final class CostModel: ObservableObject {
         let monthlyLocal = account.monthlyLocal(rate: pricer.rate)
         let quotaBacked = self.quotaBacked
         let allowance = self.allowance
+        let period = range == .weekly && allowance == .credits ? L10n.t("This cycle") : range.title
         let creditPoint: Double? = (allowance == .credits && account.creditLimit != nil)
             ? account.creditLocal(rate: pricer.rate).map { $0 * account.creditLimit! / 100 } : nil
         Task.detached(priority: .utility) {
@@ -186,6 +188,7 @@ final class CostModel: ObservableObject {
             let done = fresh.presentable()
             let usage = store.tokenUsage()
             await MainActor.run {
+                self.rowsPeriod = period
                 self.rows = done
                 self.state = done.isEmpty ? .waiting : .ready
                 if self.tokenUsage != usage { self.tokenUsage = usage }

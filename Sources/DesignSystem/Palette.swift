@@ -1,5 +1,11 @@
-import AppKit
 import SwiftUI
+#if os(macOS)
+import AppKit
+typealias PaletteColor = NSColor
+#else
+import UIKit
+typealias PaletteColor = UIColor
+#endif
 
 /// The dark values are sampled from `docs/design/frame-124-hover-tooltip.png`,
 /// not invented, and they differ slightly from the hexes written in the design
@@ -34,9 +40,9 @@ enum Palette {
     /// Already 3.5:1 on white, so the warning colour is the same in both.
     static let criticalPair: (dark: UInt32, light: UInt32) = (0xFF3F00, 0xFF3F00)
 
-    static let ample         = Color(dark: NSColor(hex: amplePair.dark), light: NSColor(hex: amplePair.light))
-    static let watch         = Color(dark: NSColor(hex: watchPair.dark), light: NSColor(hex: watchPair.light))
-    static let critical      = Color(dark: NSColor(hex: criticalPair.dark), light: NSColor(hex: criticalPair.light))
+    static let ample         = Color(dark: PaletteColor(hex: amplePair.dark), light: PaletteColor(hex: amplePair.light))
+    static let watch         = Color(dark: PaletteColor(hex: watchPair.dark), light: PaletteColor(hex: watchPair.light))
+    static let critical      = Color(dark: PaletteColor(hex: criticalPair.dark), light: PaletteColor(hex: criticalPair.light))
 
     /// A continuous point between two palette anchors, each resolved for the current
     /// appearance first and interpolated in sRGB channels second — resolving after
@@ -44,11 +50,10 @@ enum Palette {
     /// evaluated into every later draw, not the appearance it is actually drawn in.
     static func ramp(from: (dark: UInt32, light: UInt32), to: (dark: UInt32, light: UInt32), fraction: Double) -> Color {
         let t = min(max(fraction, 0), 1)
-        return Color(nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            return NSColor(hex: isDark ? from.dark : from.light)
-                .blendedByChannel(with: NSColor(hex: isDark ? to.dark : to.light), fraction: t)
-        })
+        return Color(dark: PaletteColor(hex: from.dark)
+            .blendedByChannel(with: PaletteColor(hex: to.dark), fraction: t),
+                     light: PaletteColor(hex: from.light)
+            .blendedByChannel(with: PaletteColor(hex: to.light), fraction: t))
     }
 
     // Generation-speed bands are independent of cloud quota usage.
@@ -107,13 +112,13 @@ enum Palette {
     /// The edge around the pace tick: `textPrimary`'s opposite, so the tick
     /// reads on a fill as light as its own ink — see `PaceTick`.
     static let paceTickEdge  = Color(dark: .black, light: .white)
-    static let textSecondary = Color(dark: NSColor(hex: 0x808080), light: NSColor(hex: 0x6B6B6B))
+    static let textSecondary = Color(dark: PaletteColor(hex: 0x808080), light: PaletteColor(hex: 0x6B6B6B))
     /// Secondary ink for cards drawn on glass that is meant to read dark: dark
     /// standard Liquid Glass, Dark glass and the dock. The frame's #808080 was
     /// sampled on pure black; on a dimmed glass card over a light desktop the
     /// card is lighter than black and #808080 falls to about 3:1. `solid`
     /// keeps the frame-accurate #808080.
-    static let readableTooltipTextSecondary = Color(dark: NSColor(hex: 0xC2C2C2), light: NSColor(hex: 0x6B6B6B))
+    static let readableTooltipTextSecondary = Color(dark: PaletteColor(hex: 0xC2C2C2), light: PaletteColor(hex: 0x6B6B6B))
 
     /// The surface of a card in the menu bar's menu: a wash over the menu's own
     /// glass rather than a slab on top of it, so the blur behind the menu still
@@ -125,8 +130,8 @@ enum Palette {
     /// appearance keeps its contrast whichever way the glass went: black on the
     /// light wash, white on the dark one, with the secondary ink above 3:1 even
     /// over glass tinted the other way.
-    static let menuCardSurface = Color(dark: NSColor(white: 0.08, alpha: 0.72),
-                                       light: NSColor(white: 1.0, alpha: 0.80))
+    static let menuCardSurface = Color(dark: PaletteColor(white: 0.08, alpha: 0.72),
+                                       light: PaletteColor(white: 1.0, alpha: 0.80))
     /// The card's edge: enough to separate it from the glass, never a frame.
     static let menuCardStroke = Color(dark: .white.withAlphaComponent(0.12),
                                       light: .black.withAlphaComponent(0.08))
@@ -134,7 +139,7 @@ enum Palette {
     /// frame-accurate grey on pure black; on the menu's lighter, translucent
     /// card it fell under 3:1, so the card takes a lighter grey in dark and a
     /// slightly darker one in light.
-    static let menuTextSecondary = Color(dark: NSColor(hex: 0xA8A8A8), light: NSColor(hex: 0x5E5E5E))
+    static let menuTextSecondary = Color(dark: PaletteColor(hex: 0xA8A8A8), light: PaletteColor(hex: 0x5E5E5E))
 }
 
 extension Color {
@@ -151,13 +156,18 @@ extension Color {
     /// Resolved against whatever appearance is current when the colour is
     /// drawn, which for the notch is the panel's: `nil` for glass (so the Mac
     /// decides) and `darkAqua` for solid.
-    init(dark: NSColor, light: NSColor) {
-        self.init(nsColor: NSColor(name: nil) { appearance in
+    init(dark: PaletteColor, light: PaletteColor) {
+        #if os(macOS)
+        self.init(nsColor: PaletteColor(name: nil) { appearance in
             appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
         })
+        #else
+        self.init(uiColor: PaletteColor { $0.userInterfaceStyle == .dark ? dark : light })
+        #endif
     }
 }
 
+#if os(macOS)
 extension NSColor {
     convenience init(hex: UInt32) {
         self.init(
@@ -183,6 +193,26 @@ extension NSColor {
         )
     }
 }
+
+#else
+private extension UIColor {
+    convenience init(hex: UInt32) {
+        self.init(red: CGFloat((hex >> 16) & 0xFF) / 255,
+                  green: CGFloat((hex >> 8) & 0xFF) / 255,
+                  blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+
+    func blendedByChannel(with other: UIColor, fraction: CGFloat) -> UIColor {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+        var otherRed: CGFloat = 0, otherGreen: CGFloat = 0, otherBlue: CGFloat = 0
+        getRed(&red, green: &green, blue: &blue, alpha: nil)
+        other.getRed(&otherRed, green: &otherGreen, blue: &otherBlue, alpha: nil)
+        return UIColor(red: red + (otherRed - red) * fraction,
+                       green: green + (otherGreen - green) * fraction,
+                       blue: blue + (otherBlue - blue) * fraction, alpha: 1)
+    }
+}
+#endif
 
 private struct CodenotchReduceTransparencyKey: EnvironmentKey {
     static let defaultValue: Bool = false

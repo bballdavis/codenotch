@@ -364,7 +364,14 @@ final class PhoneLinkRequestHandler: ChannelInboundHandler {
         updatedDevice.lastSeenIP = ip
         registry.addOrUpdate(device: updatedDevice, immediate: false)
 
-        let snapshot = refresh ? await refreshAndGetSnapshot() : await getSnapshot()
+        let snapshot: Data?
+        if refresh {
+            snapshot = await refreshAndGetSnapshot()
+        } else if let after = Self.revisionAfter(head.uri) {
+            snapshot = await nextSnapshot(after: after, channel: channel)
+        } else {
+            snapshot = await getSnapshot()
+        }
         guard let snapshot else {
             fail(channel, status: .internalServerError)
             return
@@ -382,6 +389,47 @@ final class PhoneLinkRequestHandler: ChannelInboundHandler {
                 status: 200
             )
         )
+    }
+
+    /// How long a snapshot request naming the revision it holds may wait for
+    /// a different one. Under the relay's 29-second read of the Mac, and the
+    /// phone's own request timeouts, with room for the trip.
+    static let longPollWait: TimeInterval = 20
+    /// How often a waiting request rebuilds the snapshot to compare. The
+    /// store publishes whole readings, so anything finer only rebuilds more.
+    static let longPollStep: Duration = .milliseconds(500)
+
+    /// The revision in `?after=`, when the request names one. The query is
+    /// part of the signed URI, so only the paired device can set it.
+    static func revisionAfter(_ uri: String) -> String? {
+        guard let items = URLComponents(string: uri)?.queryItems,
+              let after = items.first(where: { $0.name == "after" })?.value,
+              after.utf8.count == 32,
+              after.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }
+        return after
+    }
+
+    /// The first snapshot whose revision differs from `after`, or the current
+    /// one once `longPollWait` has passed — so a waiting phone still gets a
+    /// fresh `generatedAt` while nothing changes. Stops early if the caller
+    /// hangs up.
+    private func nextSnapshot(after: String, channel: Channel) async -> Data? {
+        let deadline = ContinuousClock.now + .seconds(Self.longPollWait)
+        var snapshot = await getSnapshot()
+        while let current = snapshot, Self.revision(in: current) == after,
+              ContinuousClock.now < deadline, channel.isActive {
+            try? await Task.sleep(for: Self.longPollStep)
+            snapshot = await getSnapshot()
+        }
+        return snapshot
+    }
+
+    static func revision(in snapshot: Data) -> String? {
+        struct Head: Decodable {
+            struct Server: Decodable { let revision: String? }
+            let server: Server
+        }
+        return (try? JSONDecoder().decode(Head.self, from: snapshot))?.server.revision
     }
 
     private struct AuthenticatedHeaders {
