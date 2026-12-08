@@ -49,7 +49,7 @@
       <img src="docs/static/img/readme/card-relay.webp" width="260" alt="A terminal setting two relay values in .env and running docker compose up, under the CodeNotchLive Relay notch." />
       <br />
       <b>Anywhere, on your own relay</b><br />
-      One container on your home server reaches your Mac when you're out. Phones enroll with App Attest, and pushes are sealed end to end.<br />
+      One container on your home server reaches your Mac when you're out. Phones enroll with App Attest, and Live Activity pushes are sealed so Apple sees only that one arrived.<br />
       <a href="https://bballdavis.github.io/codenotchlive/managed-relay/">Run a relay →</a>
     </td>
   </tr>
