@@ -2409,9 +2409,6 @@
         }
       }
     },
-    "%@ wk" : {
-
-    },
     "%@/hour" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17832,7 +17829,7 @@
         }
       }
     },
-    "Choose a Mac" : {
+    "Choose a computer" : {
 
     },
     "Choose a preset to pre-fill settings:" : {
@@ -32108,6 +32105,9 @@
     "Go Live" : {
 
     },
+    "Go live automatically" : {
+
+    },
     "Google Gemini" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -37201,7 +37201,7 @@
         }
       }
     },
-    "Link a Mac in the relay dashboard, then refresh." : {
+    "Link a computer in the relay dashboard, then refresh." : {
 
     },
     "Liquid Glass" : {
@@ -58271,7 +58271,7 @@
         }
       }
     },
-    "Select a Mac linked to this relay to see its rings." : {
+    "Select a computer linked to this relay to see its rings." : {
 
     },
     "Select a model..." : {
@@ -77730,6 +77730,9 @@
           }
         }
       }
+    },
+    "When the app opens. After you end it, it stays off until the app is next launched." : {
+
     },
     "Where to notify" : {
       "extractionState" : "manual",
