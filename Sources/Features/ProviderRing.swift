@@ -345,7 +345,9 @@ private struct ActivityArc: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.codenotchReduceTransparency) private var reduceTransparency
     @Environment(\.busyIndicatorStyle) private var busyIndicatorStyle
+#if os(macOS)
     @State private var pulsing = false
+#endif
 
     /// How much of the circle the moving arc covers.
     private let arcFraction: CGFloat = 0.25
@@ -371,7 +373,7 @@ private struct ActivityArc: View {
     /// told apart from a busy one at a glance.
     private var queued: Bool { summary.queued > 0 }
 
-    /// Turned by Core Animation, not by SwiftUI.
+    /// On the Mac, turned by Core Animation, not by SwiftUI.
     ///
     /// A `repeatForever` rotation re-runs the hosting view's layout on every
     /// frame, and the notch is one hosting view: while any session was working
@@ -388,11 +390,28 @@ private struct ActivityArc: View {
         )
     }
 
-    private var pulse: some View {
+    private var pulseRing: some View {
         Circle()
             .inset(by: inset)
             .stroke(summary.color, lineWidth: NotchLayout.activityStroke)
-            .opacity(pulsing ? (reduceTransparency ? 0.65 : 0.3) : 1)
+    }
+
+    /// How far the pulse fades.
+    private var pulseLow: Double { reduceTransparency ? 0.65 : 0.3 }
+
+#if os(iOS)
+    /// Read from the clock, as the phone's arc is: see `SpinningArc`.
+    private var pulse: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: reduceMotion)) { context in
+            let position = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8)
+            let fade = reduceMotion ? 0 : (1 - cos(position / 0.9 * .pi)) / 2
+            pulseRing.opacity(1 - fade * (1 - pulseLow))
+        }
+    }
+#else
+    private var pulse: some View {
+        pulseRing
+            .opacity(pulsing ? pulseLow : 1)
             .onAppear {
                 guard !reduceMotion else { return }
                 withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
@@ -401,6 +420,7 @@ private struct ActivityArc: View {
             }
             .onDisappear { pulsing = false }
     }
+#endif
 }
 
 #if os(macOS)
@@ -699,86 +719,36 @@ final class SpinningArcView: NSView {
 }
 
 #elseif os(iOS)
-private struct SpinningArc: UIViewRepresentable {
+/// The phone's turning arc, its angle read from the clock on every frame.
+///
+/// Not a stored animation. One has to outlast the app leaving the screen, and
+/// ours didn't always: the arc stood still until the app was relaunched, even
+/// when it was added again after going missing. This has nothing to lose.
+private struct SpinningArc: View {
     let color: Color
     let arcFraction: CGFloat
     let dashed: Bool
     let inset: CGFloat
     let turns: Bool
 
-    func makeUIView(context: Context) -> ArcView { ArcView() }
+    /// One turn, in seconds: the Mac's.
+    private static let period: Double = 1.1
 
-    func updateUIView(_ view: ArcView, context: Context) {
-        view.configure(color: UIColor(color), arcFraction: arcFraction,
-                       dashed: dashed, inset: inset, turns: turns)
-    }
-
-    final class ArcView: UIView {
-        private static let animationKey = "turn"
-
-        private let arc = CAShapeLayer()
-        private var inset: CGFloat = 0
-        private var turns = true
-
-        override init(frame: CGRect) {
-            super.init(frame: frame)
-            isUserInteractionEnabled = false
-            arc.fillColor = nil
-            arc.lineCap = .round
-            arc.lineWidth = NotchLayout.activityStroke
-            layer.addSublayer(arc)
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !turns)) { context in
+            let part = context.date.timeIntervalSinceReferenceDate
+                .truncatingRemainder(dividingBy: Self.period) / Self.period
+            Circle()
+                .inset(by: inset)
+                .trim(from: 0, to: arcFraction)
+                .stroke(color, style: StrokeStyle(lineWidth: NotchLayout.activityStroke, lineCap: .round,
+                                                  dash: dashed ? [0.01, NotchLayout.activityStroke * 2.2] : []))
+                .rotationEffect(.degrees(turns ? part * 360 : 0))
+                // An animation around the ring mustn't sweep the arc from
+                // one frame's angle to the next.
+                .transaction { $0.animation = nil }
         }
-
-        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-        func configure(color: UIColor, arcFraction: CGFloat, dashed: Bool, inset: CGFloat, turns: Bool) {
-            self.inset = inset
-            self.turns = turns
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            arc.strokeColor = color.resolvedColor(with: traitCollection).cgColor
-            arc.strokeEnd = arcFraction
-            arc.lineDashPattern = dashed ? [0.01, NSNumber(value: Double(arc.lineWidth * 2.2))] : nil
-            CATransaction.commit()
-            setNeedsLayout()
-            updateAnimation()
-        }
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            updateAnimation()
-        }
-
-        /// Kept once added, as the Mac's is: iOS otherwise drops it when the
-        /// app goes to the background, and the arc stood still on the way
-        /// back until the app was relaunched. Re-added whenever it has gone
-        /// missing, as on a return to a window.
-        private func updateAnimation() {
-            guard turns, window != nil else {
-                arc.removeAnimation(forKey: Self.animationKey)
-                return
-            }
-            guard arc.animation(forKey: Self.animationKey) == nil else { return }
-            let turn = CABasicAnimation(keyPath: "transform.rotation.z")
-            turn.toValue = 2 * Double.pi
-            turn.duration = 1.1
-            turn.repeatCount = .infinity
-            turn.isRemovedOnCompletion = false
-            arc.add(turn, forKey: Self.animationKey)
-        }
-
-        override func layoutSubviews() {
-            super.layoutSubviews()
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            arc.frame = bounds
-            let radius = max(0, min(bounds.width, bounds.height) / 2 - inset)
-            let path = CGMutablePath()
-            path.addArc(center: CGPoint(x: bounds.midX, y: bounds.midY), radius: radius,
-                        startAngle: 0, endAngle: 2 * .pi, clockwise: false)
-            arc.path = path
-            CATransaction.commit()
-        }
+        .allowsHitTesting(false)
     }
 }
 #endif
