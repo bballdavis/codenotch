@@ -3,7 +3,7 @@ import Foundation
 
 // CodeNotchLive additions to the Phone Link snapshot builder, kept out of
 // PhoneLinkSnapshotBuilder.swift so upstream changes to that file merge
-// cleanly. See docs/upstream-sync.md.
+// cleanly. See UPSTREAM-SYNC.md.
 extension PhoneLinkSnapshotBuilder {
     /// The last snapshot built, for readers that can share one.
     @MainActor private static var recent: (built: ContinuousClock.Instant, data: Data)?
