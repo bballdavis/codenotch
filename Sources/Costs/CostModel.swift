@@ -20,6 +20,8 @@ final class CostModel: ObservableObject {
     }
 
     @Published private(set) var rows: [ProjectCost] = []
+    /// What span `rows` covers, named the way the card's tab does. Set with
+    /// `rows`, because `range` can change while a reload is still running.
     private(set) var rowsPeriod: String?
     /// Tokens per day and the summary the card's chart reads, from the
     /// transcripts; Codex brings its own from the server.

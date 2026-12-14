@@ -1,64 +1,71 @@
-import CryptoKit
+import AppKit
 import Foundation
 
 struct PhoneLinkSnapshotBuilder {
-    /// The last snapshot built, for readers that can share one.
-    @MainActor private static var recent: (built: ContinuousClock.Instant, data: Data)?
-
-    /// `reuseWithin` lets readers that arrive together share one build:
-    /// every waiting phone reads again each half second.
+    /// The snapshot as the notch draws it right now.
     @MainActor
-    static func current(store: UsageStore, fleet: NotchFleet, preferences: Preferences,
-                        reuseWithin: Duration = .zero) -> Data? {
-        if let recent = Self.recent, ContinuousClock.now - recent.built < reuseWithin { return recent.data }
-        let readings = AppDelegate.drawn(store.snapshots,
-                                        weekly: preferences.weeklyHeadline,
-                                        paced: preferences.claudeDailyPaceRing,
-                                        fullest: preferences.fullestLimitHeadline)
-        let snapshot = build(
-            snapshots: readings.map { Costs.decorate($0) },
+    static func current(store: UsageStore, fleet: NotchFleet, preferences: Preferences) -> PhoneLinkSnapshot {
+        let drawn = AppDelegate.drawn(store.snapshots,
+                                      weekly: preferences.weeklyHeadline,
+                                      paced: preferences.claudeDailyPaceRing,
+                                      fullest: preferences.fullestLimitHeadline)
+        return build(
+            snapshots: drawn.map { Costs.decorate($0) },
             sessions: fleet.sessions,
             disconnected: store.disconnected,
             order: preferences.providerOrder,
             serverName: PhoneLinkNetwork.getComputerName(),
             serverVersion: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.0",
-            now: .now,
-            ringSettings: preferences.phoneLinkRingSettings,
-            originalSnapshots: store.snapshots,
-            projects: projectBreakdowns(for: readings),
-            showsPace: preferences.showUsagePace
+            now: Date(),
+            vendorSnapshots: store.snapshots,
+            customIcons: customIcons(for: drawn),
+            projects: projectBreakdowns(for: drawn),
+            showsPace: preferences.showUsagePace,
+            ringSettings: ringSettings(preferences)
         )
-        let data = encode(snapshot)
-        if let data { Self.recent = (.now, data) }
-        return data
     }
 
-    /// The snapshot as sent, stamped with its revision.
-    static func encode(_ snapshot: PhoneLinkSnapshot) -> Data? {
-        var stamped = snapshot
-        stamped.server.revision = revision(of: snapshot)
-        return try? JSONEncoder().encode(stamped)
+    @MainActor
+    static func ringSettings(_ preferences: Preferences) -> PhoneLinkRingSettings {
+        let accent: UInt32?
+        if preferences.accentColor == .system {
+            accent = NSColor.controlAccentColor.usingColorSpace(.sRGB).map { color in
+                let channel = { (value: CGFloat) in UInt32((min(max(value, 0), 1) * 255).rounded()) }
+                return channel(color.redComponent) << 16 | channel(color.greenComponent) << 8
+                    | channel(color.blueComponent)
+            }
+        } else {
+            accent = UInt32(preferences.accentColor.rawValue, radix: 16)
+        }
+        return PhoneLinkRingSettings(showsRemaining: preferences.showsRemainingInNotch,
+                                     showsReading: preferences.showsNotchReadings,
+                                     showsWeeklyReading: preferences.weeklyReading,
+                                     weeklyRing: preferences.weeklyRing.rawValue,
+                                     weeklyRingDashed: preferences.weeklyRingDashed,
+                                     shutRingsWhenSpent: preferences.shutRingsWhenSpent,
+                                     watchLimit: preferences.watchLimit,
+                                     criticalLimit: preferences.criticalLimit,
+                                     colorTransitionStyle: preferences.colorTransitionStyle.rawValue,
+                                     accentColor: accent,
+                                     busyIndicatorStyle: preferences.busyIndicatorStyle.rawValue,
+                                     surfaceStyle: preferences.notchSurfaceStyle.rawValue,
+                                     resetTimeFormat: preferences.resetTimeFormat.rawValue)
     }
 
-    /// What a waiting phone compares: the snapshot without its timestamp, so
-    /// two builds of unchanged readings agree and any changed field doesn't.
-    static func revision(of snapshot: PhoneLinkSnapshot) -> String? {
-        var content = snapshot
-        let server = snapshot.server
-        content.server = .init(name: server.name, version: server.version, generatedAt: "", demo: server.demo)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        guard let data = try? encoder.encode(content) else { return nil }
-        return SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined()
+    @MainActor
+    private static func customIcons(for snapshots: [ProviderSnapshot]) -> [String: Data] {
+        var result: [String: Data] = [:]
+        for snapshot in snapshots {
+            if let filename = snapshot.customIconFilename,
+               let icon = CustomIconStore.phoneThumbnail(filename: filename) {
+                result[snapshot.id] = icon
+            }
+        }
+        return result
     }
 
-    /// Pace markers move with the clock. Kept to the precision the pace
-    /// summary is written at; with pace read on the minute (see `build`),
-    /// the clock alone changes the revision at most once a minute.
-    static func quantizedPace(_ fraction: Double?) -> Double? {
-        fraction.map { ($0 * 1000).rounded() / 1000 }
-    }
-
+    /// The rows each provider's card lists under "what used it", only once
+    /// the cost model has finished reading them.
     @MainActor
     private static func projectBreakdowns(for snapshots: [ProviderSnapshot]) -> [String: PhoneLinkSnapshot.ProjectBreakdown] {
         var result: [String: PhoneLinkSnapshot.ProjectBreakdown] = [:]
@@ -93,10 +100,11 @@ struct PhoneLinkSnapshotBuilder {
         serverName: String,
         serverVersion: String,
         now: Date,
-        ringSettings: PhoneLinkRingSettings? = nil,
-        originalSnapshots: [ProviderSnapshot]? = nil,
+        vendorSnapshots: [ProviderSnapshot] = [],
+        customIcons: [String: Data] = [:],
         projects: [String: PhoneLinkSnapshot.ProjectBreakdown] = [:],
-        showsPace: Bool = false
+        showsPace: Bool = false,
+        ringSettings: PhoneLinkRingSettings? = nil
     ) -> PhoneLinkSnapshot {
         let server = PhoneLinkSnapshot.ServerInfo(
             name: serverName,
@@ -105,11 +113,9 @@ struct PhoneLinkSnapshotBuilder {
             demo: false
         )
         
-        // Pace is read on the minute: a 1-hour window would otherwise move
-        // its marker, and so the revision, every few seconds. The Mac draws
-        // its own marker at its last redraw, so this is no further behind.
+        // CodeNotchLive: pace is read on the minute, so it moves the revision
+        // (see PhoneLinkSnapshotRevision.swift) once a minute, not every build.
         let paceNow = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 60).rounded(.down) * 60)
-
         var providers: [PhoneLinkSnapshot.Provider] = []
         var orderedSnaps = snapshots
         
@@ -121,8 +127,10 @@ struct PhoneLinkSnapshotBuilder {
             }
         }
         
-        let original = Dictionary((originalSnapshots ?? []).map { ($0.id, $0) },
-                                  uniquingKeysWith: { first, _ in first })
+        // The rings may lead with another window than the vendor declared;
+        // the five-hour and weekly limits are still the vendor's own.
+        let vendor = Dictionary(vendorSnapshots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let showsRemaining = ringSettings?.showsRemaining ?? false
         for snap in orderedSnaps {
             if disconnected.contains(snap.providerID) { continue }
             if snap.kind == .localRuntime { continue }
@@ -148,7 +156,6 @@ struct PhoneLinkSnapshotBuilder {
             
             let status = PhoneLinkSnapshot.Status(kind: kindStr, since: sinceStr, why: whyStr)
             
-            let showsRemaining = ringSettings?.showsRemaining ?? false
             let windows = snap.windows.map { w in
                 let pace = showsPace ? w.usagePace(now: paceNow) : nil
                 return PhoneLinkSnapshot.Window(
@@ -158,15 +165,15 @@ struct PhoneLinkSnapshotBuilder {
                     remaining: w.remaining,
                     used: w.used,
                     resetsAt: w.resetsAt.map { formatISO($0) },
-                    bandOverride: w.bandOverride?.rawValue,
-                    usedText: w.usedText,
                     group: w.group,
                     detail: w.detail,
+                    usedText: w.usedText,
                     prefersUsedText: w.prefersUsedText ? true : nil,
-                    paceSummary: pace?.summary,
-                    paceMarker: showsPace ? quantizedPace(w.paceMarkerFraction(now: paceNow, showingRemaining: showsRemaining)) : nil,
+                    bandOverride: w.bandOverride?.rawValue,
                     summary: w.summary(showingRemaining: showsRemaining),
-                    paceIsDeficit: pace?.isDeficit
+                    paceSummary: pace?.summary,
+                    paceIsDeficit: pace?.isDeficit,
+                    paceMarker: showsPace ? quantizedPace(w.paceMarkerFraction(now: paceNow, showingRemaining: showsRemaining)) : nil
                 )
             }
             
@@ -186,37 +193,47 @@ struct PhoneLinkSnapshotBuilder {
                 block: block,
                 account: account,
                 glyph: snap.glyph.rawValue,
-                fiveHourId: (original[snap.id] ?? snap).fiveHourWindow?.id,
+                customIcon: customIcons[snap.id],
+                fiveHourId: (vendor[snap.id] ?? snap).fiveHourWindow?.id,
                 weeklyId: snap.weeklyWindow?.id,
-                compactWeeklyId: (original[snap.id] ?? snap).weeklyLimitWindow?.id,
-                weeklyExhausted: snap.block?.isWeeklyExhaustion == true,
-                tokenHistory: (snap.tokenUsage ?? snap.customUsageHistory?.codexUsage).map {
-                    tokenHistory($0, now: now)
-                },
-                projects: projects[snap.id],
-                headlineReading: snap.hasReading ? snap.headlineText(showingRemaining: showsRemaining) : "—",
+                compactWeeklyId: (vendor[snap.id] ?? snap).weeklyLimitWindow?.id,
+                weeklyExhausted: snap.block?.isWeeklyExhaustion == true ? true : nil,
+                headlineReading: snap.hasReading ? snap.headlineText(showingRemaining: showsRemaining) : nil,
                 headlinePace: showsPace ? quantizedPace(snap.headline?.paceMarkerFraction(now: paceNow, showingRemaining: showsRemaining)) : nil,
                 weeklyPace: showsPace ? quantizedPace(snap.weeklyLimitWindow?.paceMarkerFraction(now: paceNow, showingRemaining: showsRemaining)) : nil,
                 resetCredits: snap.availableResetCredits(at: now).map {
-                    .init(availableCount: $0.availableCount, nextExpiry: $0.nextExpiry, checkedAt: $0.checkedAt)
+                    .init(availableCount: $0.availableCount,
+                          nextExpiry: $0.nextExpiry.map { formatISO($0) },
+                          checkedAt: $0.checkedAt.map { formatISO($0) })
                 },
-                customIcon: snap.customIconFilename.flatMap { CustomIconStore.phoneThumbnail(filename: $0) }
+                tokenHistory: (snap.tokenUsage ?? snap.customUsageHistory?.codexUsage).map {
+                    tokenHistory($0, now: now)
+                },
+                projects: projects[snap.id]
             )
             providers.append(p)
         }
         
-        let sessionsOut = sessions.keys.sorted().flatMap { providerID in
-            (sessions[providerID] ?? []).map { session -> PhoneLinkSnapshot.Session in
-                let state: String
-                switch session.state {
-                case .busy: state = "busy"
-                case .waiting: state = "waiting"
-                case .success: state = "success"
-                case .idle: state = "idle"
+        var sessionsOut: [PhoneLinkSnapshot.Session] = []
+        for providerId in sessions.keys.sorted() {
+            for s in sessions[providerId] ?? [] {
+                var stateStr = "idle"
+                switch s.state {
+                case .busy: stateStr = "busy"
+                case .waiting: stateStr = "waiting"
+                case .success: stateStr = "success" // CodeNotchLive: the phone shows a finished turn
+                case .idle: stateStr = "idle"
                 }
-                return .init(id: session.id, name: session.name, detail: session.detail,
-                             state: state, waitingFor: session.waitingFor, since: formatISO(session.since),
-                             providerID: providerID)
+                
+                sessionsOut.append(PhoneLinkSnapshot.Session(
+                    id: s.id,
+                    name: s.name,
+                    detail: s.detail,
+                    state: stateStr,
+                    waitingFor: s.waitingFor,
+                    since: formatISO(s.since),
+                    providerId: providerId
+                ))
             }
         }
         
@@ -226,9 +243,11 @@ struct PhoneLinkSnapshotBuilder {
 
     private static func tokenHistory(_ usage: CodexTokenUsage, now: Date) -> PhoneLinkSnapshot.TokenHistory {
         let summary = usage.summary
-        return .init(lifetime: summary?.lifetimeTokens, peak: summary?.peakDailyTokens,
+        return .init(lifetime: summary?.lifetimeTokens,
+                     peak: summary?.peakDailyTokens,
                      longestTurnSeconds: summary?.longestRunningTurnSeconds.flatMap { $0.isFinite ? $0 : nil },
-                     currentStreakDays: summary?.currentStreakDays, longestStreakDays: summary?.longestStreakDays,
+                     currentStreakDays: summary?.currentStreakDays,
+                     longestStreakDays: summary?.longestStreakDays,
                      today: usage.usageToday(now: now),
                      days: usage.last30Days(now: now).map { .init(date: $0.startDate, tokens: $0.tokens) })
     }

@@ -537,24 +537,28 @@ public enum CustomIconStore {
         return NSImage(contentsOf: fileURL)
     }
 
-    /// Thumbnails already made, by file and modification date. A phone
-    /// following the Mac's readings rebuilds the snapshot twice a second.
-    private static let phoneThumbnails = NSCache<NSString, NSData>()
+    @MainActor private static var phoneThumbnails: [String: (modified: Date, data: Data?)] = [:]
 
-    /// Phone Link needs the displayed icon at ring scale, without the original image file.
+    /// The icon at ring size for Phone Link, so the snapshot carries a few
+    /// kilobytes rather than whatever image the user picked. The filename
+    /// comes from preferences; anything that resolves outside the icons
+    /// folder is refused. Kept until the file changes: a snapshot is built on
+    /// the main actor for every phone request, and decoding a full-size
+    /// picture each time would stall the notch.
+    @MainActor
     static func phoneThumbnail(filename: String) -> Data? {
         let directory = customIconsDirectory.resolvingSymlinksInPath()
         let url = directory.appendingPathComponent(filename).resolvingSymlinksInPath()
-        guard url.deletingLastPathComponent().path == directory.path, url.pathExtension == "png" else { return nil }
-        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        let key = "\(url.path)|\(modified?.timeIntervalSinceReferenceDate ?? 0)" as NSString
-        if let cached = phoneThumbnails.object(forKey: key) { return cached as Data }
-        guard let thumbnail = makePhoneThumbnail(url) else { return nil }
-        phoneThumbnails.setObject(thumbnail as NSData, forKey: key)
-        return thumbnail
+        guard url.deletingLastPathComponent().path == directory.path, url.pathExtension == "png",
+              let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+                .contentModificationDate else { return nil }
+        if let cached = phoneThumbnails[url.path], cached.modified == modified { return cached.data }
+        let data = thumbnail(of: url)
+        phoneThumbnails[url.path] = (modified, data)
+        return data
     }
 
-    private static func makePhoneThumbnail(_ url: URL) -> Data? {
+    private static func thumbnail(of url: URL) -> Data? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
